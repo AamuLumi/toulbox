@@ -4,18 +4,15 @@ import {
   AttachmentBuilder,
   MessageFlags,
   MessageType,
-  PermissionFlagsBits,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, MAX_LENGTH, ROLES } from './commands.js';
+import { CREATE, EDIT, MAX_LENGTH, ROLES, WATCHLIST } from './commands.js';
+import { assertCanPublish, isAdmin, log, NO_PINGS, UserError } from './shared.js';
+import { handleWatchlist, suggestNames, vote } from './watchlist.js';
 
 const MAX_ROLES = 25; // Discord's limit for a select menu
 const NOTICE_MS = 10_000; // how long a public notice stays visible
 const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
-const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
-
-/** Error whose text is meant for the user. */
-class UserError extends Error {}
 
 const DISCORD_ERRORS = {
   10003: 'This channel no longer exists.',
@@ -33,10 +30,7 @@ const describeError = (error) =>
 const fingerprint = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 export function canEdit(member, roleIds) {
-  return (
-    member.permissions.has(PermissionFlagsBits.ManageGuild) ||
-    roleIds.some((id) => member.roles.cache.has(id))
-  );
+  return isAdmin(member) || roleIds.some((id) => member.roles.cache.has(id));
 }
 
 function assertOwnMessage(message, client) {
@@ -84,31 +78,16 @@ function readRoles(interaction) {
 const formatRoles = (ids) =>
   ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : 'none (only members with "Manage Server")';
 
-const log = (user, action, messageId) =>
-  console.log(
-    `${new Date().toISOString()} ${action} message=${messageId} by=${user.tag} (${user.id})`,
-  );
-
 // --- Commands ---------------------------------------------------------------
 
 async function create(interaction, store) {
   const text = readText(interaction);
   const roles = readRoles(interaction);
   const channel = interaction.options.getChannel('channel') ?? interaction.channel;
-  if (!channel?.isSendable()) throw new UserError("I can't send messages in this channel.");
-
-  const needed = [
-    PermissionFlagsBits.ViewChannel,
-    channel.isThread()
-      ? PermissionFlagsBits.SendMessagesInThreads
-      : PermissionFlagsBits.SendMessages,
-  ];
-  if (!channel.permissionsFor(interaction.member)?.has(needed)) {
-    throw new UserError("You don't have permission to send messages in this channel.");
-  }
+  assertCanPublish(interaction.member, channel);
 
   const message = await channel.send({ content: text, allowedMentions: NO_PINGS });
-  log(interaction.user, 'create', message.id);
+  log(interaction.user, `create message=${message.id}`);
   await store.setRoles(message.id, roles);
   await interaction.editReply(
     `Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`,
@@ -169,7 +148,7 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
   const roles = [...interaction.values];
   const message = await fetchMessage(interaction, channelId, messageId);
   await store.setRoles(messageId, roles);
-  log(interaction.user, `roles=[${roles}]`, messageId);
+  log(interaction.user, `roles=[${roles}] message=${messageId}`);
   await interaction.editReply({
     content: `Editor roles for ${message.url}: ${formatRoles(roles)}`,
     components: [],
@@ -242,7 +221,7 @@ async function applyEdit(reply, store, pending) {
   }
 
   await target.edit({ content: reply.content, allowedMentions: NO_PINGS });
-  log(reply.author, 'edit', messageId);
+  log(reply.author, `edit message=${messageId}`);
 }
 
 /** Only interactions can get ephemeral replies, so this notice is public but temporary. */
@@ -261,19 +240,32 @@ const commandHandlers = {
   [CREATE]: create,
   [EDIT]: showText,
   [ROLES]: chooseRoles,
+  [WATCHLIST]: (interaction, store, watchlist) => handleWatchlist(interaction, watchlist),
 };
 
-export async function handleInteraction(interaction, store) {
+export async function handleInteraction(interaction, store, watchlist) {
   if (!interaction.inCachedGuild()) return;
+  if (interaction.isAutocomplete()) {
+    // Autocomplete cannot show an error, so a failure is only logged.
+    if (interaction.commandName === WATCHLIST) {
+      await suggestNames(interaction, watchlist).catch(console.error);
+    }
+    return;
+  }
   try {
     if (interaction.isRoleSelectMenu()) {
       const [action, ...args] = interaction.customId.split(':');
       if (action !== 'roles') return;
       await interaction.deferUpdate();
       await saveRoles(interaction, store, args);
+    } else if (interaction.isButton()) {
+      const [action, ...args] = interaction.customId.split(':');
+      if (action !== 'vote') return;
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await vote(interaction, watchlist, args);
     } else if (interaction.isCommand() && Object.hasOwn(commandHandlers, interaction.commandName)) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await commandHandlers[interaction.commandName](interaction, store);
+      await commandHandlers[interaction.commandName](interaction, store, watchlist);
     }
   } catch (error) {
     await reportError(interaction, error);

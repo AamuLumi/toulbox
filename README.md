@@ -2,6 +2,8 @@
 
 The bot publishes messages under its own name. For each message, you choose which roles can edit it.
 
+It also manages a community [watchlist](#watchlist), with polls to choose what to watch.
+
 ## Usage
 
 | Action | Where | Who (by default) |
@@ -23,6 +25,23 @@ You must be able to send messages in that channel, and your reply is briefly vis
 
 To open `/create` or **Editor roles** to other roles: Server Settings > Integrations > your bot.
 
+## Watchlist
+
+| Action | Command | Who |
+| --- | --- | --- |
+| Add an item | `/watchlist add name:… access:…` (`access` is a URL or a platform name) | everyone |
+| Remove an item | `/watchlist remove name:…` | the member who added it and "Manage Server" |
+| Change an item | `/watchlist edit name:… new_name:… new_access:…` (at least one of the last two) | the member who added it and "Manage Server" |
+| Show the list | `/watchlist list` (only you see it) | everyone |
+| Start a poll | `/watchlist poll duration:…` (in minutes, up to 7 days) | everyone who can write in the channel |
+| End the poll early | `/watchlist poll-close` | the member who started it and "Manage Server" |
+
+Names are unique, regardless of case. `remove` and `edit` suggest existing names as you type.
+
+A poll offers up to 15 random items, with one button each. Members can vote for as many as they like, and click again to remove a vote. Only you see your votes. When the poll ends, the bot posts the results as a reply to it.
+
+There is one poll at a time. It survives a restart: if it ended while the bot was offline, the results are posted at startup. Changing the watchlist does not affect a poll in progress.
+
 ## Create the bot on Discord
 
 1. On <https://discord.com/developers/applications>, create an application.
@@ -30,10 +49,10 @@ To open `/create` or **Editor roles** to other roles: Server Settings > Integrat
 3. Invite the bot, replacing `APPLICATION_ID`:
 
    ```
-   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=76800
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=93184
    ```
 
-   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history.
+   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history, embed links (for polls).
    To publish in threads, add "Send Messages in Threads".
 
 ## Run
@@ -82,11 +101,13 @@ The bot opens an outgoing connection to Discord: there is no port to expose.
 - The bot can only edit its own messages; this is a Discord limitation.
 - A message can be at most 2000 characters long.
 - If an edit fails, your reply stays in place and the bot's explanation disappears after 10 seconds.
-- Mentions are displayed but notify nobody (`NO_PINGS` in `src/handlers.js`).
+- Mentions are displayed but notify nobody (`NO_PINGS` in `src/shared.js`).
 - If a message changes between your **Edit message** and your reply, you are warned instead of overwriting it. Sending the reply again overwrites it.
 - Edits in progress are forgotten when the bot restarts: use **Edit message** again.
 - Roles are stored in `data/messages.json`, which you should back up. If it is lost, messages can still be managed with **Editor roles**.
-- Every creation, edit and role change is written to the logs with its author.
+- The watchlist and the current poll are stored in `data/watchlist.json`, which you should back up too. This file shows who voted for what.
+- If the poll results cannot be posted, the votes are kept: fix the problem, then use `/watchlist poll-close`.
+- Every creation, edit, role change, watchlist change and poll is written to the logs with its author.
 
 ## Tests
 

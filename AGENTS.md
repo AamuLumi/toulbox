@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Discord bot that publishes messages under its own name and lets chosen roles edit them. It serves a single guild. User-facing documentation is in `README.md`.
+Discord bot that publishes messages under its own name and lets chosen roles edit them. It also manages a community watchlist with polls. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -22,14 +22,20 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `DISCORD_TOKEN` (required)
 - `GUILD_ID` (required)
 - `DATA_FILE` (optional, default `data/messages.json`)
+- `WATCHLIST_FILE` (optional, default `data/watchlist.json`)
 
 ## Layout
 
-- `src/index.js`: entry point; checks the environment, opens the store, registers commands, wires events
-- `src/commands.js`: command definitions and their names (`CREATE`, `EDIT`, `ROLES`)
-- `src/handlers.js`: all interaction logic: commands, role menu, edits by reply, permissions, errors
+- `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes the poll, wires events
+- `src/commands.js`: command definitions and their names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`)
+- `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
+- `src/watchlist.js`: `/watchlist` subcommands, votes and the end of polls
+- `src/shared.js`: what both features use (`UserError`, `NO_PINGS`, permission checks, `log`)
+- `src/json-file.js`: `JsonFile`, queued and atomic JSON storage used by both stores
 - `src/store.js`: `Store`, a JSON file mapping message ID to an array of editor role IDs
+- `src/watchlist-store.js`: `WatchlistStore`, a JSON file holding the items and the current poll
 - `test/bot.test.js`: tests driving `handleInteraction` and `handleMessage` with fake objects and a real temporary store
+- `test/watchlist.test.js`: the same for the watchlist
 
 ## How it works
 
@@ -41,7 +47,9 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 
 Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. Discord only gives the bot the content of messages that mention it, so the reply's mention must be on.
 
-Message content lives only in Discord. The store holds only the editor roles.
+Message content lives only in Discord. `Store` holds only the editor roles.
+
+`/watchlist` has the subcommands `add`, `remove`, `edit`, `list`, `poll` and `poll-close`. A poll is a message with one button per item, whose `customId` is `vote:<pollId>:<index>`; clicking toggles a vote. `schedulePollEnd` sets a timer when a poll starts and again at startup. The results are a new message replying to the poll, whose buttons are then removed.
 
 ## Invariants to preserve
 
@@ -55,6 +63,11 @@ Message content lives only in Discord. The store holds only the editor roles.
 - An edit is refused once if the text changed since that user's **Edit message**. Sending the reply again overwrites.
 - Never lose the user's text: a failed `/create` returns it as an attachment, and a reply is deleted only after a successful edit.
 - Store writes are queued and atomic (temporary file, then rename). A corrupt file must stop startup, never be overwritten.
+- Only the member who added an item, or "Manage Server", can edit or remove it. Only the member who started a poll, or "Manage Server", can end it early. The other subcommands are open to everyone.
+- There is at most one poll. It works on a copy of the items and is saved at each vote, so it survives restarts.
+- Nothing public reveals votes before a poll ends. Vote confirmations are ephemeral.
+- Poll results are published once, and the poll is cleared only after they are (or if its channel is gone).
+- A poll of 15 items must fit in Discord's 6000-character embed limit: mind this when raising length limits.
 - No privileged gateway intents: the bot only uses `Guilds` and `GuildMessages`, not `MessageContent`.
 
 ## Conventions

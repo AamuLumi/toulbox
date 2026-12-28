@@ -2,19 +2,28 @@ import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { commands } from './commands.js';
 import { handleInteraction, handleMessage } from './handlers.js';
 import { Store } from './store.js';
+import { schedulePollEnd } from './watchlist.js';
+import { WatchlistStore } from './watchlist-store.js';
 
-const { DISCORD_TOKEN, GUILD_ID, DATA_FILE = 'data/messages.json' } = process.env;
+const {
+  DISCORD_TOKEN,
+  GUILD_ID,
+  DATA_FILE = 'data/messages.json',
+  WATCHLIST_FILE = 'data/watchlist.json',
+} = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) {
   console.error('DISCORD_TOKEN and GUILD_ID are required (see .env.example).');
   process.exit(1);
 }
 
 const store = await Store.open(DATA_FILE);
+const watchlist = await WatchlistStore.open(WATCHLIST_FILE);
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
 });
 
 client.once(Events.ClientReady, async () => {
+  schedulePollEnd(client, watchlist);
   try {
     await client.application.commands.set(commands, GUILD_ID);
     console.log(`Logged in as ${client.user.tag}, commands registered.`);
@@ -24,7 +33,9 @@ client.once(Events.ClientReady, async () => {
   }
 });
 
-client.on(Events.InteractionCreate, (interaction) => handleInteraction(interaction, store));
+client.on(Events.InteractionCreate, (interaction) =>
+  handleInteraction(interaction, store, watchlist),
+);
 client.on(Events.MessageCreate, (message) => handleMessage(message, store));
 client.on(Events.Error, console.error);
 
