@@ -9,7 +9,7 @@ import {
   time,
   TimestampStyles,
 } from 'discord.js';
-import { assertCanPublish, isAdmin, log, NO_PINGS, UserError } from './shared.js';
+import { assertCanPublish, confirm, isAdmin, log, NO_PINGS, UserError } from './shared.js';
 
 const MAX_POLL_ITEMS = 15;
 const BUTTONS_PER_ROW = 5; // Discord's limit
@@ -55,7 +55,7 @@ async function add(interaction, watchlist) {
   assertNameIsFree(watchlist, name);
   await watchlist.add({ name, access, addedBy: interaction.user.id });
   log(interaction.user, `watchlist-add name=${JSON.stringify(name)}`);
-  await interaction.editReply(`**${escapeMarkdown(name)}** added to the watchlist: ${access}`);
+  await confirm(interaction, `**${escapeMarkdown(name)}** added to the watchlist: ${access}`);
 }
 
 async function remove(interaction, watchlist) {
@@ -63,7 +63,7 @@ async function remove(interaction, watchlist) {
   assertOwnItem(interaction, item);
   await watchlist.remove(item);
   log(interaction.user, `watchlist-remove name=${JSON.stringify(item.name)}`);
-  await interaction.editReply(`**${escapeMarkdown(item.name)}** removed from the watchlist.`);
+  await confirm(interaction, `**${escapeMarkdown(item.name)}** removed from the watchlist.`);
 }
 
 async function edit(interaction, watchlist) {
@@ -81,7 +81,7 @@ async function edit(interaction, watchlist) {
   item.access = access ?? item.access;
   await watchlist.save();
   log(interaction.user, `watchlist-edit name=${before} new_name=${JSON.stringify(item.name)}`);
-  await interaction.editReply(`Updated: **${escapeMarkdown(item.name)}**, ${item.access}`);
+  await confirm(interaction, `Updated: **${escapeMarkdown(item.name)}**, ${item.access}`);
 }
 
 /** Shows the whole list, privately, in as many messages as needed. */
@@ -134,26 +134,41 @@ function pickRandom(items, count) {
 }
 
 function pollMessage(poll) {
-  const buttons = poll.items.map(({ name }, index) =>
+  const end = time(Math.floor(poll.endsAt / 1000), TimestampStyles.RelativeTime);
+  const names = poll.items.map(({ name }) => `- ${escapeMarkdown(name)}`).join('\n');
+  const embed = new EmbedBuilder()
+    .setTitle('What should we watch?')
+    .setDescription(`${names}\n\nVotes stay hidden until the poll ends: ${end}`);
+  const button = new ButtonBuilder()
+    .setCustomId(`ballot:${poll.id}`)
+    .setLabel('Vote')
+    .setStyle(ButtonStyle.Primary);
+  return {
+    embeds: [embed],
+    components: [new ActionRowBuilder().addComponents(button)],
+    allowedMentions: NO_PINGS,
+  };
+}
+
+/**
+ * A member's private buttons, blue for their votes. They cannot be on the poll itself: a public
+ * message looks the same to everyone.
+ */
+function ballotMessage(poll, userId) {
+  const buttons = poll.items.map(({ name, voters }, index) =>
     new ButtonBuilder()
       .setCustomId(`vote:${poll.id}:${index}`)
       .setLabel(name)
-      .setStyle(ButtonStyle.Secondary),
+      .setStyle(voters.includes(userId) ? ButtonStyle.Primary : ButtonStyle.Secondary),
   );
   const rows = [];
   while (buttons.length) {
     rows.push(new ActionRowBuilder().addComponents(buttons.splice(0, BUTTONS_PER_ROW)));
   }
-  const end = time(Math.floor(poll.endsAt / 1000), TimestampStyles.RelativeTime);
-  const embed = new EmbedBuilder()
-    .setTitle('What should we watch?')
-    .setDescription(
-      `Vote for as many items as you like. Click again to remove a vote.\nVotes stay hidden until the poll ends: ${end}`,
-    )
-    .addFields(
-      poll.items.map(({ name, access }) => ({ name: escapeMarkdown(name), value: access })),
-    );
-  return { embeds: [embed], components: rows, allowedMentions: NO_PINGS };
+  return {
+    content: 'Choose as many as you like. Your votes are in blue: click again to remove one.',
+    components: rows,
+  };
 }
 
 function resultsMessage(poll) {
@@ -210,7 +225,7 @@ async function startPoll(interaction, watchlist) {
   schedulePollEnd(interaction.client, watchlist);
   await watchlist.save();
   log(interaction.user, `poll-start message=${message.id}`);
-  await interaction.editReply(`Poll started: ${message.url}`);
+  await confirm(interaction, `Poll started: ${message.url}`);
 }
 
 /** Ends the current poll on time. Also called at startup, to resume a poll after a restart. */
@@ -263,7 +278,7 @@ async function doPublishResults(client, watchlist, poll) {
     try {
       await channel.messages.edit(poll.messageId, { components: [], allowedMentions: NO_PINGS });
     } catch (error) {
-      // Leftover buttons are harmless: votes on a closed poll are refused.
+      // A leftover button is harmless: votes on a closed poll are refused.
       if (error.code !== 10008) console.error(error);
     }
   }
@@ -280,27 +295,31 @@ async function closePoll(interaction, watchlist) {
   }
   const results = await publishResults(interaction.client, watchlist, poll);
   log(interaction.user, `poll-close message=${poll.messageId}`);
-  await interaction.editReply(`Poll closed: ${results.url}`);
+  await confirm(interaction, `Poll closed: ${results.url}`);
 }
 
-/** Adds or removes a vote. The confirmation is private, as votes are hidden during the poll. */
-export async function vote(interaction, watchlist, [pollId, index]) {
+function getOpenPoll(watchlist, pollId) {
   const { poll } = watchlist;
   if (poll?.id !== pollId || Date.now() >= poll.endsAt || closings.has(pollId)) {
     throw new UserError('This poll is over.');
   }
+  return poll;
+}
+
+export async function openBallot(interaction, watchlist, [pollId]) {
+  const poll = getOpenPoll(watchlist, pollId);
+  await interaction.editReply(ballotMessage(poll, interaction.user.id));
+}
+
+/** Adds or removes a vote, then updates the member's ballot. */
+export async function vote(interaction, watchlist, [pollId, index]) {
+  const poll = getOpenPoll(watchlist, pollId);
   const userId = interaction.user.id;
   const item = poll.items[index];
   if (item.voters.includes(userId)) item.voters = item.voters.filter((id) => id !== userId);
   else item.voters.push(userId);
   await watchlist.save();
-
-  const chosen = poll.items.filter(({ voters }) => voters.includes(userId));
-  await interaction.editReply(
-    chosen.length
-      ? `Your votes:\n${chosen.map(({ name }) => `- ${name}`).join('\n')}`
-      : 'You have no votes in this poll.',
-  );
+  await interaction.editReply(ballotMessage(poll, userId));
 }
 
 // --- Dispatch ---------------------------------------------------------------

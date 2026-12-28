@@ -23,7 +23,12 @@ const nameOption = (name, description) => (option) =>
 const accessOption = (name, description) => (option) =>
   option.setName(name).setDescription(description).setMaxLength(MAX_ACCESS_LENGTH);
 const existingName = (option) =>
-  nameOption('name', 'Item in the watchlist')(option).setRequired(true).setAutocomplete(true);
+  nameOption(
+    'name',
+    'Current name of the item: start typing to get suggestions',
+  )(option)
+    .setRequired(true)
+    .setAutocomplete(true);
 
 export const commands = [
   new SlashCommandBuilder()
@@ -33,19 +38,23 @@ export const commands = [
     .addStringOption((option) =>
       option
         .setName('text')
-        .setDescription('Message text (Discord Markdown is supported)')
+        .setDescription(
+          `Message text, up to ${MAX_LENGTH} characters (Discord Markdown is supported)`,
+        )
         .setMaxLength(MAX_LENGTH)
         .setRequired(true),
     )
     .addStringOption((option) =>
       option
         .setName('roles')
-        .setDescription('Roles that can edit the message, e.g. @Mods @Writers'),
+        .setDescription(
+          'Optional: roles that can edit the message. Type @ and pick each one, e.g. @Mods @Writers',
+        ),
     )
     .addChannelOption((option) =>
       option
         .setName('channel')
-        .setDescription('Destination channel (default: the current channel)')
+        .setDescription('Optional: channel to publish in (default: the current channel)')
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
     ),
 
@@ -66,12 +75,15 @@ export const commands = [
         .setName('add')
         .setDescription('Add an item to the watchlist')
         .addStringOption((option) =>
-          nameOption('name', 'Name of the movie, series, etc.')(option).setRequired(true),
+          nameOption(
+            'name',
+            `Name of the movie, series, etc., up to ${MAX_NAME_LENGTH} characters`,
+          )(option).setRequired(true),
         )
         .addStringOption((option) =>
           accessOption(
             'access',
-            'Where to watch it: URL or platform name',
+            `Where to watch it: URL or platform name, up to ${MAX_ACCESS_LENGTH} characters`,
           )(option).setRequired(true),
         ),
     )
@@ -86,8 +98,15 @@ export const commands = [
         .setName('edit')
         .setDescription('Change the name or access of an item that you added')
         .addStringOption(existingName)
-        .addStringOption(nameOption('new_name', 'New name'))
-        .addStringOption(accessOption('new_access', 'New URL or platform name')),
+        .addStringOption(
+          nameOption('new_name', 'Optional: new name (leave out to keep the current one)'),
+        )
+        .addStringOption(
+          accessOption(
+            'new_access',
+            'Optional: new URL or platform name (leave out to keep the current one)',
+          ),
+        ),
     )
     .addSubcommand((command) => command.setName('list').setDescription('Show the watchlist'))
     .addSubcommand((command) =>
@@ -97,7 +116,7 @@ export const commands = [
         .addIntegerOption((option) =>
           option
             .setName('duration')
-            .setDescription('Duration in minutes')
+            .setDescription(`Poll duration in minutes, from 1 to ${MAX_POLL_MINUTES} (7 days)`)
             .setMinValue(1)
             .setMaxValue(MAX_POLL_MINUTES)
             .setRequired(true),

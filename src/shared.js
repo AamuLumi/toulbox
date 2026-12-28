@@ -2,6 +2,8 @@ import { PermissionFlagsBits } from 'discord.js';
 
 export const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
 
+export const NOTICE_MS = 10_000; // how long confirmations and public notices stay visible
+
 /** Error whose text is meant for the user. */
 export class UserError extends Error {}
 
@@ -23,3 +25,10 @@ export function assertCanPublish(member, channel) {
 
 export const log = (user, action) =>
   console.log(`${new Date().toISOString()} ${action} by=${user.tag} (${user.id})`);
+
+/** Answers a successful interaction with a message that disappears by itself. */
+export async function confirm(interaction, payload) {
+  await interaction.editReply(payload);
+  // The user may have dismissed the message already.
+  setTimeout(() => interaction.deleteReply().catch(() => {}), NOTICE_MS).unref();
+}

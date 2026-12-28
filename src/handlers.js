@@ -7,11 +7,18 @@ import {
   RoleSelectMenuBuilder,
 } from 'discord.js';
 import { CREATE, EDIT, MAX_LENGTH, ROLES, WATCHLIST } from './commands.js';
-import { assertCanPublish, isAdmin, log, NO_PINGS, UserError } from './shared.js';
-import { handleWatchlist, suggestNames, vote } from './watchlist.js';
+import {
+  assertCanPublish,
+  confirm,
+  isAdmin,
+  log,
+  NO_PINGS,
+  NOTICE_MS,
+  UserError,
+} from './shared.js';
+import { handleWatchlist, openBallot, suggestNames, vote } from './watchlist.js';
 
 const MAX_ROLES = 25; // Discord's limit for a select menu
-const NOTICE_MS = 10_000; // how long a public notice stays visible
 const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
 
 const DISCORD_ERRORS = {
@@ -89,7 +96,8 @@ async function create(interaction, store) {
   const message = await channel.send({ content: text, allowedMentions: NO_PINGS });
   log(interaction.user, `create message=${message.id}`);
   await store.setRoles(message.id, roles);
-  await interaction.editReply(
+  await confirm(
+    interaction,
     `Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`,
   );
 }
@@ -149,7 +157,7 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
   const message = await fetchMessage(interaction, channelId, messageId);
   await store.setRoles(messageId, roles);
   log(interaction.user, `roles=[${roles}] message=${messageId}`);
-  await interaction.editReply({
+  await confirm(interaction, {
     content: `Editor roles for ${message.url}: ${formatRoles(roles)}`,
     components: [],
   });
@@ -260,9 +268,13 @@ export async function handleInteraction(interaction, store, watchlist) {
       await saveRoles(interaction, store, args);
     } else if (interaction.isButton()) {
       const [action, ...args] = interaction.customId.split(':');
-      if (action !== 'vote') return;
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await vote(interaction, watchlist, args);
+      if (action === 'ballot') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        await openBallot(interaction, watchlist, args);
+      } else if (action === 'vote') {
+        await interaction.deferUpdate();
+        await vote(interaction, watchlist, args);
+      }
     } else if (interaction.isCommand() && Object.hasOwn(commandHandlers, interaction.commandName)) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await commandHandlers[interaction.commandName](interaction, store, watchlist);
@@ -276,6 +288,8 @@ async function reportError(interaction, error) {
   const known = describeError(error);
   if (!known) console.error(error);
   const reply = { content: known ?? GENERIC_ERROR };
+  // The error replaces the ballot, whose buttons may no longer match the saved votes.
+  if (interaction.isButton()) reply.components = [];
 
   // The submitted text is returned as an attachment so nobody ever loses their work.
   const text = interaction.isChatInputCommand() ? interaction.options.getString('text') : null;

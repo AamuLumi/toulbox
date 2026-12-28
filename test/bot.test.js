@@ -61,6 +61,7 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
     async deferReply() { this.deferred = true; },
     async reply(payload) { this.replies.push(payload); },
     async editReply(payload) { this.replies.push(payload); },
+    async deleteReply() { this.replyDeleted = true; },
     async deferUpdate() { this.deferred = true; },
     ...extra,
   });
@@ -136,6 +137,24 @@ test('create sends the message without pings and saves the roles', async () => {
   await handleInteraction(command(CREATE, { text, roles: '<@&5> <@&6>, <@&5>' }), store);
   assert.deepEqual(channel.sent, [{ content: text, allowedMentions: { parse: [] } }]);
   assert.deepEqual(store.getRoles('100'), ['5', '6']);
+});
+
+test('confirmations disappear after 10 seconds, but not errors', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = await Store.open(await tempFile());
+  const { command, select } = setup({ admin: true });
+  const created = command(CREATE, { text: 'hello' });
+  const saved = select('roles:10:100', ['6']);
+  const failed = command(CREATE, { text: 'hello', roles: 'oops' });
+  const shown = command(EDIT);
+  for (const sent of [created, saved, failed, shown]) await handleInteraction(sent, store);
+  t.mock.timers.tick(9_999);
+  assert.equal(created.replyDeleted, undefined);
+  t.mock.timers.tick(1);
+  assert.equal(created.replyDeleted, true);
+  assert.equal(saved.replyDeleted, true);
+  assert.equal(failed.replyDeleted, undefined);
+  assert.equal(shown.replyDeleted, undefined);
 });
 
 test('create works without roles', async () => {

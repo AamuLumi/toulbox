@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { ButtonStyle } from 'discord.js';
 import { WATCHLIST } from '../src/commands.js';
 import { handleInteraction } from '../src/handlers.js';
 import { schedulePollEnd } from '../src/watchlist.js';
@@ -45,12 +46,17 @@ async function setup() {
       isButton: () => false,
       isCommand: () => false,
       isChatInputCommand: () => false,
+      async deferUpdate() {
+        this.deferred = true;
+      },
+      async deleteReply() {},
       async deferReply(payload) {
         this.deferred = true;
         this.deferPayload = payload;
       },
       async editReply(payload) {
-        this.answer = payload.content ?? payload;
+        // Ballots and lists are returned whole, plain messages as text.
+        this.answer = payload.components?.length ? payload : (payload.content ?? payload);
       },
       async followUp(payload) {
         this.answer = [this.answer, payload].flat();
@@ -91,6 +97,11 @@ async function setup() {
 
 const buttonsOf = (message) =>
   message.components.flatMap((row) => row.toJSON().components).map((button) => button.custom_id);
+const blueOf = (message) =>
+  message.components
+    .flatMap((row) => row.toJSON().components)
+    .filter((button) => button.style === ButtonStyle.Primary)
+    .map((button) => button.label);
 const embedOf = (message) => message.embeds[0].toJSON();
 
 /** Lets pending promises and file writes finish while timers are mocked. */
@@ -165,21 +176,24 @@ test('list shows every item, over several private messages if needed', async () 
 });
 
 test('a poll offers at most 15 distinct items and fits in Discord limits', async () => {
-  const { watchlist, channel, command } = await setup();
+  const { watchlist, channel, command, click } = await setup();
   assert.match(await command('alice', 'poll', { duration: 5 }), /empty/);
   for (let i = 10; i < 30; i++) {
     await watchlist.add({ name: `${i}${'*'.repeat(78)}`, access: 'x'.repeat(200), addedBy: 'a' });
   }
   await command('alice', 'poll', { duration: 5 });
-  assert.equal(new Set(buttonsOf(channel.sent[0])).size, 15);
-  assert.equal(channel.sent[0].components.length, 3);
+  const ballot = await click('alice', buttonsOf(channel.sent[0])[0]);
+  assert.equal(new Set(buttonsOf(ballot)).size, 15);
+  assert.equal(ballot.components.length, 3);
   await command('alice', 'poll-close');
-  for (const message of channel.sent) {
-    const { title, description, fields } = embedOf(message);
-    assert.equal(new Set(fields.map(({ name }) => name)).size, 15);
-    const texts = [title, description, ...fields.flatMap(({ name, value }) => [name, value])];
-    assert.ok(texts.join('').length <= 6000);
-  }
+  const poll = embedOf(channel.sent[0]);
+  assert.ok(poll.description.length <= 4096);
+  assert.doesNotMatch(JSON.stringify(poll), /xxx/); // where to watch is only in the results
+  const { title, description, fields } = embedOf(channel.sent[1]);
+  assert.equal(new Set(fields.map(({ name }) => name)).size, 15);
+  assert.ok(fields.every(({ value }) => value === 'x'.repeat(200)));
+  const texts = [title, description, ...fields.flatMap(({ name, value }) => [name, value])];
+  assert.ok(texts.join('').length <= 6000);
 });
 
 test('votes stay hidden until the poll ends on time', async (t) => {
@@ -188,13 +202,16 @@ test('votes stay hidden until the poll ends on time', async (t) => {
   await fill(3);
   await command('alice', 'poll', { duration: 5 });
   assert.match(await command('bob', 'poll', { duration: 5 }), /already in progress/);
-  const [first, second] = buttonsOf(channel.sent[0]);
+  const [open] = buttonsOf(channel.sent[0]);
+  const [first, second] = buttonsOf(await click('alice', open));
   const names = watchlist.poll.items.map(({ name }) => name);
 
   await click('alice', first);
-  assert.equal(await click('alice', second), `Your votes:\n- ${names[0]}\n- ${names[1]}`);
+  assert.deepEqual(blueOf(await click('alice', second)), [names[0], names[1]]);
+  assert.deepEqual(blueOf(await click('bob', open)), []);
   await click('bob', second);
-  assert.match(await click('alice', first), new RegExp(`^Your votes:\n- ${names[1]}$`));
+  assert.deepEqual(blueOf(await click('alice', first)), [names[1]]);
+  assert.deepEqual(blueOf(await click('alice', open)), [names[1]]);
   t.mock.timers.tick(5 * MINUTE - 1);
   assert.equal(channel.sent.length, 1);
   assert.equal(channel.edits.length, 0);
@@ -211,6 +228,7 @@ test('votes stay hidden until the poll ends on time', async (t) => {
   assert.deepEqual(channel.edits[0].components, []);
   assert.equal(watchlist.poll, null);
   assert.match(await click('alice', first), /over/);
+  assert.match(await click('alice', open), /over/);
 });
 
 test('poll-close publishes the results once', async (t) => {
@@ -239,7 +257,8 @@ test('a poll that ended during a restart is closed with its votes', async (t) =>
   const { file, watchlist, channel, client, command, click, fill } = await setup();
   await fill(1);
   await command('alice', 'poll', { duration: 5 });
-  await click('alice', buttonsOf(channel.sent[0])[0]);
+  const ballot = await click('alice', buttonsOf(channel.sent[0])[0]);
+  await click('alice', buttonsOf(ballot)[0]);
 
   const reopened = await WatchlistStore.open(file);
   t.mock.timers.setTime(Date.now() + 10 * MINUTE);

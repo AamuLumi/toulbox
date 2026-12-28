@@ -38,7 +38,7 @@ To open `/create` or **Editor roles** to other roles: Server Settings > Integrat
 
 Names are unique, regardless of case. `remove` and `edit` suggest existing names as you type.
 
-A poll offers up to 15 random items, with one button each. Members can vote for as many as they like, and click again to remove a vote. Only you see your votes. When the poll ends, the bot posts the results as a reply to it.
+A poll offers up to 15 random items. Its **Vote** button opens your own ballot, which only you can see, with one button per item. Click the items you want, as many as you like: your votes turn blue. Click again to remove a vote. When the poll ends, the bot posts the results as a reply to it, with where to watch each item.
 
 There is one poll at a time. It survives a restart: if it ended while the bot was offline, the results are posted at startup. Changing the watchlist does not affect a poll in progress.
 
@@ -100,6 +100,7 @@ The bot opens an outgoing connection to Discord: there is no port to expose.
 
 - The bot can only edit its own messages; this is a Discord limitation.
 - A message can be at most 2000 characters long.
+- Confirmations disappear after 10 seconds. Errors stay until you dismiss them.
 - If an edit fails, your reply stays in place and the bot's explanation disappears after 10 seconds.
 - Mentions are displayed but notify nobody (`NO_PINGS` in `src/shared.js`).
 - If a message changes between your **Edit message** and your reply, you are warned instead of overwriting it. Sending the reply again overwrites it.
