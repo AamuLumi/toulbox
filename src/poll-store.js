@@ -2,7 +2,7 @@ import { JsonFile } from './json-file.js';
 
 /**
  * All polls, in a JSON file. Closed ones are kept without their votes, so they can be cloned.
- * A poll is `{ id, kind, title, description, items, roleIds, showVotes, maxVotes, duration,
+ * A poll is `{ id, kind, title, description, items, roleIds, showVotes, showVoters, maxVotes, duration,
  * channelId, messageId, startedBy, endsAt, closed, votes }`, with:
  * - items: `{ name, detail? }`, where the detail is only shown in the results
  * - duration in minutes, 0 (and `endsAt` null) if the poll is only closed manually

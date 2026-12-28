@@ -30,19 +30,21 @@ const EMPTY_POLL = {
   items: [],
   roleIds: [],
   showVotes: false,
+  showVoters: false,
   maxVotes: 1,
   duration: 0,
 };
 
 // --- Create and clone -------------------------------------------------------
 
-const formatSettings = ({ showVotes, duration, maxVotes }) =>
-  `votesDisplayedDuringVote:${showVotes} duration:${duration} votes:${maxVotes}`;
+// Polls saved before `showVoters` existed don't have it.
+const formatSettings = ({ showVotes, showVoters = false, duration, maxVotes }) =>
+  `votesDisplayedDuringVote:${showVotes} votersDisplayedAtEnd:${showVoters} duration:${duration} votes:${maxVotes}`;
 
 /** Leaves out empty values, which mean nothing to prefill. */
 const prefill = (input, value) => (value ? input.setValue(value) : input);
 
-/** Discord allows 5 fields in a modal, so three settings share one text field. */
+/** Discord allows 5 fields in a modal, so four settings share one text field. */
 function pollModal(interaction, source) {
   // Discord would reject the modal if it contained a role deleted since.
   const roleIds = source.roleIds.filter((id) => interaction.guild.roles.cache.has(id));
@@ -158,14 +160,15 @@ const readInteger = (min, max) => (value) => {
 /** Names typed by the user, in lowercase, with the poll property and a reader for each. */
 const SETTINGS = {
   votesdisplayedduringvote: ['showVotes', readBoolean],
+  votersdisplayedatend: ['showVoters', readBoolean],
   duration: ['duration', readInteger(0, MAX_POLL_MINUTES)],
   votes: ['maxVotes', readInteger(1, MAX_ITEMS)],
 };
 
 /** Reads `name:value` pairs. Settings left out keep their default value. */
 function readSettings(text) {
-  const { showVotes, duration, maxVotes } = EMPTY_POLL;
-  const settings = { showVotes, duration, maxVotes };
+  const { showVotes, showVoters, duration, maxVotes } = EMPTY_POLL;
+  const settings = { showVotes, showVoters, duration, maxVotes };
   const pairs = text
     .toLowerCase()
     .replace(/\s*:\s*/g, ':')

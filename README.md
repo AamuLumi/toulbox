@@ -36,6 +36,7 @@ To open `/create`, **Editor roles** or `/setting` to other roles: Server Setting
 `create` opens a form with the title, an optional description, the items (2 to 20, one per line), the roles that can vote (everyone by default) and the settings. Settings share one field, as Discord limits forms to 5, and are written like this: `votesDisplayedDuringVote:true duration:10 votes:3`. Any of them can be left out:
 
 - `votesDisplayedDuringVote`: `true` to show votes during the poll, `false` (default) to hide them until the end.
+- `votersDisplayedAtEnd`: `true` to show who voted for each item in the results, `false` (default) to only show the number of votes. The poll tells members about it before they vote. If there are too many names for one message (about 150 in total), the others are counted.
 - `duration`: in minutes, up to 7 days. By default (0), the poll stays open until someone closes it.
 - `votes`: number of votes per member, from 1 (default) to 20.
 

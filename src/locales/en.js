@@ -94,12 +94,13 @@ export default {
   pollModalRolesHelp: 'Leave empty to let everyone vote',
   pollModalSettings: 'Settings',
   pollModalSettingsHelp:
-    'votesDisplayedDuringVote: true/false, duration: minutes (0 = no limit), votes: max per member',
+    'votesDisplayedDuringVote, votersDisplayedAtEnd: true/false, duration: min (0 = ∞), votes: max',
   pollVotes: ({ max, total }) => {
     if (max >= total) return 'Vote for as many items as you like.';
     return `${plural(max, 'vote')} per member.`;
   },
   pollHidden: 'Votes stay hidden until the poll ends.',
+  pollVotersShown: 'The results will show who voted for what.',
   pollEnd: ({ end }) => `End of the poll: ${end}`,
   pollNoEnd: 'The poll stays open until someone closes it.',
   pollRoles: 'Who can vote',
@@ -136,6 +137,7 @@ export default {
   invalidSetting: ({ setting, maxDuration, maxVotes }) =>
     `I could not read \`${setting}\` in the settings. Expected format: \`votesDisplayedDuringVote:true duration:10 votes:3\`
 - \`votesDisplayedDuringVote\`: \`true\` to show votes during the poll, or \`false\` (default)
+- \`votersDisplayedAtEnd\`: \`true\` to show who voted for what in the results, or \`false\` (default)
 - \`duration\`: in minutes, from 0 to ${maxDuration}. With 0 (default), the poll stays open until someone closes it
 - \`votes\`: number of votes per member, from 1 (default) to ${maxVotes}`,
   pollTooLong: 'This poll is too long for a Discord message: shorten its description or its items.',

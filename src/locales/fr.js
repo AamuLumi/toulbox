@@ -99,12 +99,13 @@ export default {
   pollModalRolesHelp: 'Laisse vide pour que tout le monde puisse voter',
   pollModalSettings: 'Paramètres',
   pollModalSettingsHelp:
-    'votesDisplayedDuringVote : true/false, duration : minutes (0 = sans fin), votes : max par membre',
+    'votesDisplayedDuringVote, votersDisplayedAtEnd : true/false, duration : min (0 = ∞), votes : max',
   pollVotes: ({ max, total }) => {
     if (max >= total) return "Vote pour autant d'options que tu veux.";
     return `${plural(max, 'vote')} par personne.`;
   },
   pollHidden: "Les votes restent cachés jusqu'à la fin du sondage.",
+  pollVotersShown: 'Les résultats montreront qui a voté pour quoi.',
   pollEnd: ({ end }) => `Fin du sondage : ${end}`,
   pollNoEnd: "Le sondage reste ouvert jusqu'à sa fermeture manuelle.",
   pollRoles: 'Qui peut voter',
@@ -143,6 +144,7 @@ export default {
   invalidSetting: ({ setting, maxDuration, maxVotes }) =>
     `Je n'ai pas compris \`${setting}\` dans les paramètres. Format attendu : \`votesDisplayedDuringVote:true duration:10 votes:3\`
 - \`votesDisplayedDuringVote\` : \`true\` pour afficher les votes pendant le sondage, ou \`false\` (par défaut)
+- \`votersDisplayedAtEnd\` : \`true\` pour afficher qui a voté pour quoi dans les résultats, ou \`false\` (par défaut)
 - \`duration\` : en minutes, de 0 à ${maxDuration}. Avec 0 (par défaut), le sondage reste ouvert jusqu'à sa fermeture manuelle
 - \`votes\` : nombre de votes par personne, de 1 (par défaut) à ${maxVotes}`,
   pollTooLong:

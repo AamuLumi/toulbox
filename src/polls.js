@@ -18,15 +18,17 @@ export const MAX_POLL_MINUTES = 7 * 24 * 60;
 const BUTTONS_PER_ROW = 5;
 const MAX_DESCRIPTION = 4096;
 const MAX_VOTERS_LENGTH = 800;
+const MORE_LENGTH = 30;
 
 // --- Messages ---------------------------------------------------------------
 
-function formatVoters(poll) {
+/** Mentions as many members as fit, then counts the others, which can take up to MORE_LENGTH. */
+function formatMembers(userIds, maxLength) {
   let text = '';
-  for (const [index, { userId }] of poll.votes.entries()) {
+  for (const [index, userId] of userIds.entries()) {
     const mention = `${index ? ', ' : ''}<@${userId}>`;
-    if (text.length + mention.length > MAX_VOTERS_LENGTH) {
-      return `${text} ${t('moreVoters', { count: poll.votes.length - index })}`;
+    if (text.length + mention.length > maxLength) {
+      return `${text} ${t('moreVoters', { count: userIds.length - index })}`.trim();
     }
     text += mention;
   }
@@ -45,6 +47,8 @@ function describePoll(poll, isOver) {
   const status = [t('pollVotes', { max: poll.maxVotes, total: poll.items.length })];
   if (!isOver) {
     if (!poll.showVotes) status.push(t('pollHidden'));
+    // Members must know before they vote.
+    if (poll.showVoters) status.push(t('pollVotersShown'));
     status.push(
       poll.endsAt
         ? t('pollEnd', { end: time(Math.floor(poll.endsAt / 1000), TimestampStyles.RelativeTime) })
@@ -70,7 +74,10 @@ function pollMessage(poll, isOver = false) {
   if (poll.votes.length) {
     embed.addFields({
       name: t('pollVoters', { count: poll.votes.length }),
-      value: formatVoters(poll),
+      value: formatMembers(
+        poll.votes.map(({ userId }) => userId),
+        MAX_VOTERS_LENGTH,
+      ),
     });
   }
   const button = new ButtonBuilder()
@@ -113,6 +120,30 @@ function ballotMessage(poll, userId) {
   };
 }
 
+/** Result lines with the voters of each item, sharing the space left in the description. */
+function addVoters(ranking, usedLength) {
+  const indent = '\n  ';
+  const lines = ranking.map(({ text }) => `- ${text}`);
+  const voted = ranking
+    .map(({ voters }, index) => ({ voters, index }))
+    .filter(({ voters }) => voters.length)
+    .sort((a, b) => a.voters.length - b.voters.length);
+  let free =
+    MAX_DESCRIPTION -
+    usedLength -
+    lines.join('\n').length -
+    voted.length * (indent.length + MORE_LENGTH);
+  if (free < 0) return lines; // only with names full of escaped Markdown
+
+  // Shortest lists first, so the space they don't need goes to the longest ones.
+  for (const [position, { voters, index }] of voted.entries()) {
+    const members = formatMembers(voters, Math.floor(free / (voted.length - position)));
+    free -= members.length;
+    lines[index] += `${indent}${members}`;
+  }
+  return lines;
+}
+
 function resultsMessage(poll) {
   const counts = countVotes(poll);
   const best = Math.max(...counts);
@@ -120,7 +151,10 @@ function resultsMessage(poll) {
     .map(({ name, detail }, index) => {
       const count = counts[index];
       const text = t('resultsItem', { name: escapeMarkdown(name), count });
-      return { count, detail, text: `${best && count === best ? '🏆 ' : ''}${text}` };
+      const voters = poll.votes
+        .filter(({ choices }) => choices.includes(index))
+        .map(({ userId }) => userId);
+      return { count, detail, voters, text: `${best && count === best ? '🏆 ' : ''}${text}` };
     })
     .sort((a, b) => b.count - a.count);
   const voters = t('resultsVoters', { count: poll.votes.length });
@@ -133,7 +167,11 @@ function resultsMessage(poll) {
       .setDescription(voters)
       .addFields(ranking.map(({ text, detail }) => ({ name: text, value: detail })));
   } else {
-    embed.setDescription(`${voters}\n\n${ranking.map(({ text }) => `- ${text}`).join('\n')}`);
+    const intro = `${voters}\n\n`;
+    const lines = poll.showVoters
+      ? addVoters(ranking, intro.length)
+      : ranking.map(({ text }) => `- ${text}`);
+    embed.setDescription(`${intro}${lines.join('\n')}`);
   }
   return { embeds: [embed], allowedMentions: NO_PINGS };
 }
@@ -149,6 +187,7 @@ export async function startPoll(interaction, polls, definition) {
     description: '',
     roleIds: [],
     showVotes: false,
+    showVoters: false,
     ...definition,
     maxVotes: Math.min(definition.maxVotes, items.length),
     channelId: channel.id,

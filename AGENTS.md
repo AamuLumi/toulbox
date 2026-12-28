@@ -60,7 +60,7 @@ Editing goes through `handleMessage`: when a user with a pending edit replies to
 
 Message content lives only in Discord. `Store` holds only the editor roles.
 
-`/poll create` and `/poll clone` open the same modal. Discord allows 5 fields per modal, so three settings share a text field, written as `votesDisplayedDuringVote:true duration:10 votes:3` (`formatSettings` and `readSettings`). Anything unrecognized in it is refused. On submission (`customId`: `poll`), `submitPoll` calls `startPoll`.
+`/poll create` and `/poll clone` open the same modal. Discord allows 5 fields per modal, so four settings share a text field, written as `votesDisplayedDuringVote:true duration:10 votes:3` (`formatSettings` and `readSettings`). Anything unrecognized in it is refused. On submission (`customId`: `poll`), `submitPoll` calls `startPoll`.
 
 `/watchlist` has the subcommands `add`, `remove`, `edit`, `list`, `poll` and `poll-close`. `poll` and `poll-close` use the poll engine.
 
@@ -83,6 +83,7 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 - Only the member who added an item, or "Manage Server", can edit or remove it. Only the member who started a poll, or "Manage Server", can end it early. The other subcommands are open to everyone.
 - Polls are saved at each vote, so they survive restarts. Closed ones are kept without votes, for `/poll clone`. There is at most one open watchlist poll, which works on a copy of the items.
 - Unless `showVotes` is on, nothing public reveals votes before a poll ends, only who voted, in order of first vote. Never list voters item by item: the order would reveal their votes.
+- The results name the voters of each item only if `showVoters` is on, and the poll must say so from the start.
 - A member's votes show on their ephemeral ballot, with no confirmation message. The right to vote is checked at each click.
 - Poll results are published once, and the poll is closed only after they are (or if its channel is gone).
 - Updates of a poll's public message are grouped (`refreshPoll`), as Discord limits edits. None may land after the final one, which removes the button.

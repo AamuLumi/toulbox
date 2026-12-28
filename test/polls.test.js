@@ -148,7 +148,7 @@ test('create opens a valid modal in all languages', async () => {
     assert.ok(modal.components.length <= 5);
     assert.equal(
       modal.components.at(-1).component.value,
-      'votesDisplayedDuringVote:false duration:0 votes:1',
+      'votesDisplayedDuringVote:false votersDisplayedAtEnd:false duration:0 votes:1',
     );
   }
 });
@@ -209,6 +209,7 @@ test('settings are read from one field, with defaults for missing ones', async (
     'vote:2',
     'constructor:1',
     'votesDisplayedDuringVote:yes',
+    'votersDisplayedAtEnd:1',
     'votesDisplayedDuringVote:constructor',
   ]) {
     for (const language of Object.keys(locales)) {
@@ -331,6 +332,48 @@ test('close publishes the results and erases the votes', async () => {
   assert.match((await click('bob', 'vote:1:0')).content, /over/);
 });
 
+test('results can show who voted for each item, and voters are told', async () => {
+  const { channel, submit, click, command } = await setup();
+  await submit('alice', 'votersDisplayedAtEnd:true votes:2');
+  assert.match(embedOf(channel.sent[0]).description, /The results will show who voted for what/);
+  await click('bob', 'vote:1:2');
+  await click('carol', 'vote:1:2');
+  await click('carol', 'vote:1:0');
+  await settle();
+  // Not before the end.
+  assert.doesNotMatch(embedOf(channel.edits.at(-1)).description, /<@/);
+  await command('alice', 'close', { id: 1 });
+  assert.equal(
+    embedOf(channel.sent[1]).description,
+    '2 members voted.\n\n- 🏆 Blue: 2 votes\n  <@bob>, <@carol>\n- Red: 1 vote\n  <@carol>\n- Green: 0 votes',
+  );
+});
+
+test('voters in the results share the space of one message', async () => {
+  const { polls, channel, submit, command } = await setup();
+  const user = (i) => String(1234567890123450000n + BigInt(i));
+  const settings = 'votersDisplayedAtEnd:true';
+
+  await submit('alice', settings);
+  polls.find(1).votes = Array.from({ length: 500 }, (_, i) => ({
+    userId: user(i),
+    choices: [i < 3 ? 0 : 1],
+  }));
+  await command('alice', 'close', { id: 1 });
+  const { description } = embedOf(channel.sent.at(-1));
+  assert.ok(description.length > 3900 && description.length <= 4096);
+  assert.match(description, /<@\d+> and \d+ more\n- Red: 3 votes\n  <@\d+>, <@\d+>, <@\d+>\n/);
+
+  for (const character of ['x', '~']) {
+    const items = Array.from({ length: 20 }, (_, i) => `${10 + i}${character.repeat(78)}`);
+    await submit('alice', settings, { items: items.join('\n') });
+    const poll = polls.all.at(-1);
+    poll.votes = Array.from({ length: 2000 }, (_, i) => ({ userId: user(i), choices: [i % 20] }));
+    await command('alice', 'close', { id: poll.id });
+    assert.ok(embedOf(channel.sent.at(-1)).description.length <= 4096);
+  }
+});
+
 test('a poll without duration stays open, others end on time', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const { polls, submit } = await setup();
@@ -346,7 +389,7 @@ test('a poll without duration stays open, others end on time', async (t) => {
 
 test('clone fills in the modal, for open and closed polls', async () => {
   const { polls, submit, command } = await setup();
-  const settings = 'votesDisplayedDuringVote:true duration:30 votes:2';
+  const settings = 'votesDisplayedDuringVote:true votersDisplayedAtEnd:true duration:30 votes:2';
   await submit('alice', settings, { description: 'Hi', voters: ['5', 'deleted'] });
   await command('alice', 'close', { id: 1 });
   const modal = await command('bob', 'clone', { id: 1 });
