@@ -1,6 +1,6 @@
-# Role-editable message bot
+# Toulbox
 
-The bot publishes messages under its own name. For each message, you choose which roles can edit it.
+Toulbox is a Discord bot for communities. It publishes messages under its own name. For each message, you choose which roles can edit it.
 
 It also runs [polls](#polls), and manages a community [watchlist](#watchlist) with polls to choose what to watch. Every week, it can also organize [events](#events): it asks when members are available and what they want to do, then schedules the events on the server.
 
@@ -140,17 +140,17 @@ npm install
 npm start
 ```
 
-Example systemd service, `/etc/systemd/system/discord-message-bot.service` (adjust the user and paths):
+Example systemd service, `/etc/systemd/system/toulbox.service` (adjust the user and paths):
 
 ```ini
 [Unit]
-Description=Discord bot for role-editable messages
+Description=Toulbox Discord bot
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=discordbot
-WorkingDirectory=/opt/discord-message-bot
+User=toulbox
+WorkingDirectory=/opt/toulbox
 ExecStart=/usr/bin/node --env-file=.env src/index.js
 Restart=on-failure
 RestartSec=5

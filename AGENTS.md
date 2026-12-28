@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 

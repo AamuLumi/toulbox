@@ -1,7 +1,7 @@
 {
   "name": "toulbox",
   "version": "1.0.0",
-  "description": "Discord bot for messages editable by role",
+  "description": "Discord bot for communities: role-editable messages, polls, watchlist and weekly events",
   "private": true,
   "type": "module",
   "main": "src/index.js",
