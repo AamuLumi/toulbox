@@ -2,7 +2,7 @@
 
 The bot publishes messages under its own name. For each message, you choose which roles can edit it.
 
-It also runs [polls](#polls), and manages a community [watchlist](#watchlist) with polls to choose what to watch.
+It also runs [polls](#polls), and manages a community [watchlist](#watchlist) with polls to choose what to watch. Every week, it can also organize [events](#events): it asks when members are available and what they want to do, then schedules the events on the server.
 
 ## Usage
 
@@ -61,6 +61,45 @@ Names are unique, regardless of case. `remove` and `edit` suggest existing names
 
 The poll works like any other [poll](#polls), with up to 15 random items and as many votes as you like. The results also show where to watch each item. There is one watchlist poll at a time, and changing the watchlist does not affect it.
 
+## Events
+
+| Action | Command | Who |
+| --- | --- | --- |
+| Add an event | `/event add name:… type:… description:… image:…` | the event role and "Manage Server" |
+| Remove an event | `/event remove name:…` | the event role and "Manage Server" |
+| Change an event | `/event edit name:… new_name:… new_type:… new_description:… new_image:…` (at least one of the last four) | the event role and "Manage Server" |
+| Show the list | `/event list` (only you see it) | everyone |
+| Set up the weekly events | `/setting events role:… channel:… voice:…` (at least one) | "Manage Server" |
+
+An event is of type `chill`, `farm` or `special`. The image is a PNG or JPEG file of at most 8 MB. The list holds up to 25 events, Discord's limit for a ballot.
+
+`/setting events` sets:
+
+- `role`: the role that can change the list. Until it is set, only "Manage Server" can.
+- `channel`: where the weekly polls and the schedule are posted. **Nothing is sent until it is set.**
+- `voice`: the voice channel where events take place. Without it, events are scheduled with the server's name as their location and last 2 hours.
+
+Then, every week, in the `TIMEZONE` time zone (Europe/Paris by default):
+
+| When | What |
+| --- | --- |
+| Monday 19:00 | Poll on availability for the following week: every day at 21:00, and also at 15:00 on Saturday and Sunday |
+| Thursday 19:00 | Reminder |
+| Thursday, midnight (end of the day) | End of the poll |
+| Friday 9:00 | Poll on the events of the list |
+| Sunday 19:00 | Reminder |
+| Sunday, midnight (end of the day) | End of the poll; a minute later, the events are scheduled and announced |
+
+Members can vote for as many dates and events as they like. The schedule is then chosen as follows:
+
+1. **Dates**: the 3 most voted, or only 2 if the third has less than two thirds of the votes of the second. If dates are tied, those that leave a day off between events are preferred.
+2. **Events**: the most voted ones, as many as there are dates. Nothing without votes is chosen.
+3. **Who goes where**: chill events go around Tuesday, special ones around Friday and farm ones around Sunday, give or take a day. Among the equivalent choices, the bot takes the one where the most voters of each event are available.
+
+If the bot was offline, it starts a poll late, as long as its reminder is not due yet. Without a poll on availability, there is no poll on events that week. If the list is empty, the second poll waits for an event to be added. An event removed from the list during the poll is not scheduled. If Discord refuses to create an event, the bot logs it and tries again every minute.
+
+Members with "Manage Server" can end these polls early with `/poll close`.
+
 ## Language
 
 The bot speaks English (by default) and French. Members with "Manage Server" can change its language for the whole server with `/setting lang language:FR` or `/setting lang language:EN`.
@@ -74,10 +113,11 @@ This changes every message, button, command description and right-click command:
 3. Invite the bot, replacing `APPLICATION_ID`:
 
    ```
-   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=93184
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=17592187186176
    ```
 
-   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history, embed links (for polls).
+   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history, embed links (for polls), create events and connect (for the weekly events, the second one for those in a voice channel).
+   If the bot was invited before events existed, give its role the "Create Events" and "Connect" permissions.
    To publish in threads, add "Send Messages in Threads".
 
 ## Run
@@ -131,10 +171,11 @@ The bot opens an outgoing connection to Discord: there is no port to expose.
 - If a message changes between your **Edit message** and your reply, you are warned instead of overwriting it. Sending the reply again overwrites it.
 - Edits in progress are forgotten when the bot restarts: use **Edit message** again.
 - Roles are stored in `data/messages.json`, which you should back up. If it is lost, messages can still be managed with **Editor roles**.
-- The watchlist is stored in `data/watchlist.json` and polls in `data/polls.json`, which you should back up too. The second file shows who voted for what in open polls; votes are erased when a poll closes.
-- The language is stored in `data/settings.json`.
+- The watchlist is stored in `data/watchlist.json` and polls in `data/polls.json`, which you should back up too. The second file shows who voted for what in open polls; votes are erased when a poll closes, or once the week is scheduled for the weekly event polls.
+- Events are stored in `data/events.json` and their images in `data/event-images`. Back up both.
+- The language and the event settings are stored in `data/settings.json`.
 - If the poll results cannot be posted, the votes are kept: fix the problem, then use `/poll close` or `/watchlist poll-close`.
-- Every creation, edit, role change, watchlist change, poll and language change is written to the logs with its author.
+- Every creation, edit, role change, watchlist or event change, poll and setting change is written to the logs with its author.
 
 ## Tests
 

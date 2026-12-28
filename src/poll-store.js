@@ -4,10 +4,13 @@ import { JsonFile } from './json-file.js';
  * All polls, in a JSON file. Closed ones are kept without their votes, so they can be cloned.
  * A poll is `{ id, kind, title, description, items, roleIds, showVotes, showVoters, maxVotes, duration,
  * channelId, messageId, startedBy, endsAt, closed, votes }`, with:
- * - items: `{ name, detail? }`, where the detail is only shown in the results
+ * - items: `{ name, detail? }`, where the detail is only shown in the results. Event polls also
+ *   store what each item stands for: `at` (a time slot) or `eventId`.
  * - duration in minutes, 0 (and `endsAt` null) if the poll is only closed manually
  * - votes: `{ userId, choices }`, where choices are item indexes, in order of first vote. They are
  *   grouped by member, as listing voters item by item would reveal hidden votes.
+ * Weekly event polls also have `week`, `reminded`, and `keepVotes`: true until the week is planned,
+ * as their votes are needed after they close.
  */
 export class PollStore {
   #json;
@@ -47,7 +50,14 @@ export class PollStore {
 
   async close(poll) {
     poll.closed = true;
-    poll.votes = [];
+    if (!poll.keepVotes) poll.votes = [];
+    await this.save();
+  }
+
+  /** Erases the votes kept after closing, or lets closing erase them if it is still to come. */
+  async releaseVotes(poll) {
+    poll.keepVotes = false;
+    if (poll.closed) poll.votes = [];
     await this.save();
   }
 

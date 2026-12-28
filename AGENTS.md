@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls and manages a community watchlist. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -25,27 +25,34 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `WATCHLIST_FILE` (optional, default `data/watchlist.json`)
 - `POLLS_FILE` (optional, default `data/polls.json`)
 - `SETTINGS_FILE` (optional, default `data/settings.json`)
+- `EVENTS_FILE` (optional, default `data/events.json`; images go in `event-images` next to it)
+- `TIMEZONE` (optional, default `Europe/Paris`; `index.js` copies it to `TZ`)
 
 ## Layout
 
-- `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes polls, wires events
-- `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `SETTING`) and `buildCommands`, their definitions in the current language
+- `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes polls, starts the weekly schedule, wires events
+- `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `EVENT`, `SETTING`) and `buildCommands`, their definitions in the current language
 - `src/i18n.js`: `t(key, params)`, the text in the bot's current language, and `setLanguage`
 - `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function
 - `src/settings.js`: `/setting` subcommands
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
-- `src/polls.js`: poll engine used by `/poll` and `/watchlist`: public message, ballots, votes, end and results
+- `src/polls.js`: poll engine used by `/poll`, `/watchlist` and the weekly events: public message, ballots, votes, end and results
 - `src/poll-commands.js`: `/poll` subcommands, their modal and suggestions
 - `src/watchlist.js`: `/watchlist` subcommands
-- `src/shared.js`: what several features use (`UserError`, `NO_PINGS`, permission checks, `log`, `confirm`)
+- `src/events.js`: `/event` subcommands
+- `src/event-schedule.js`: weekly schedule: polls, reminders, creation of the server's scheduled events
+- `src/event-planner.js`: pure functions choosing dates and events from the votes
+- `src/shared.js`: what several features use (`UserError`, `NO_PINGS`, permission checks, `log`, `confirm`, list display and name suggestions)
 - `src/json-file.js`: `JsonFile`, queued and atomic JSON storage used by all stores
 - `src/store.js`: `Store`, a JSON file mapping message ID to an array of editor role IDs
 - `src/watchlist-store.js`: `WatchlistStore`, a JSON file holding the items
 - `src/poll-store.js`: `PollStore`, a JSON file holding all polls and the next poll ID
-- `src/settings-store.js`: `SettingsStore`, a JSON file holding the language
+- `src/event-store.js`: `EventStore`, a JSON file holding the events and unfinished plans, plus the image files
+- `src/settings-store.js`: `SettingsStore`, a JSON file holding the language and the event settings
 - `test/bot.test.js`: tests driving `handleInteraction` and `handleMessage` with fake objects and a real temporary store
 - `test/watchlist.test.js`: the same for the watchlist
 - `test/polls.test.js`: the same for `/poll`
+- `test/events.test.js`: `/event`, `/setting events`, the planner and the weekly schedule with a mocked clock
 - `test/i18n.test.js`: catalogs, `/setting lang` and French output
 
 ## How it works
@@ -66,6 +73,8 @@ Message content lives only in Discord. `Store` holds only the editor roles.
 
 A poll is a public message listing the items and the voters, with a **Vote** button (`ballot:<pollId>`) that opens an ephemeral ballot. The ballot has one button per item (`vote:<pollId>:<index>`); clicking toggles a vote and redraws the ballot, with the member's votes in blue. A timer is set when a poll with a duration starts, and again at startup (`resumePolls`). The results are a new message replying to the poll, whose button is then removed.
 
+`runEventSchedule` runs every minute and does whatever is due, in steps: start the dates poll, start the events poll, send reminders, turn votes into plans, apply plans. It keeps no state of its own: weekly polls are found by `kind` and `week` (the Monday being planned), and plans are in `EventStore`. A failed step is tried again the next minute, and logged once. Times come from `calendar`, which uses local dates so that hours survive clock changes. The module is off until `/setting events` sets a channel.
+
 `/setting lang` saves the language, applies it to `t`, then registers the commands again, since Discord stores their descriptions. The language is global, not per user.
 
 ## Invariants to preserve
@@ -81,6 +90,9 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 - Never lose the user's text: a failed `/create` or poll modal returns it as an attachment, and a reply is deleted only after a successful edit.
 - Store writes are queued and atomic (temporary file, then rename). A corrupt file must stop startup, never be overwritten.
 - Only the member who added an item, or "Manage Server", can edit or remove it. Only the member who started a poll, or "Manage Server", can end it early. The other subcommands are open to everyone.
+- Only the event role, or "Manage Server", can change the list of events (`assertCanManage`).
+- Weekly event polls keep their votes after closing (`keepVotes`), until the plan made from them is saved. Then the votes are erased.
+- Each scheduled event is saved in the plan as soon as it is created, so that a retry never creates it twice.
 - Polls are saved at each vote, so they survive restarts. Closed ones are kept without votes, for `/poll clone`. There is at most one open watchlist poll, which works on a copy of the items.
 - Unless `showVotes` is on, nothing public reveals votes before a poll ends, only who voted, in order of first vote. Never list voters item by item: the order would reveal their votes.
 - The results name the voters of each item only if `showVoters` is on, and the poll must say so from the start.

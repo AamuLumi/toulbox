@@ -31,9 +31,25 @@ export default {
   pollCreateDescription: 'Créer un sondage dans ce salon, avec 20 options maximum',
   pollCloneDescription: "Créer un sondage à partir d'un autre, ouvert ou fermé",
   pollId: 'ID du sondage : commence à taper son ID ou son titre pour avoir des suggestions',
+  eventCommandDescription: 'Gérer les événements proposés dans les sondages hebdomadaires',
+  eventAddDescription: ({ max }) => `Ajouter un événement à la liste (${max} maximum)`,
+  eventName: ({ max }) => `Nom de l'événement, ${max} caractères maximum`,
+  eventType: "Type d'événement, utilisé pour choisir son jour",
+  eventDescription: ({ max }) => `Description de l'événement, ${max} caractères maximum`,
+  eventImage: "Image de couverture de l'événement (PNG ou JPEG)",
+  eventRemoveDescription: 'Retirer un événement de la liste',
+  eventEditDescription: 'Changer un événement de la liste',
+  eventNewType: "Facultatif : nouveau type (à omettre pour garder l'actuel)",
+  eventNewDescription: "Facultatif : nouvelle description (à omettre pour garder l'actuelle)",
+  eventNewImage: "Facultatif : nouvelle image, PNG ou JPEG (à omettre pour garder l'actuelle)",
+  eventListDescription: 'Afficher la liste des événements',
   settingDescription: 'Changer les réglages du bot',
   settingLangDescription: 'Changer la langue du bot, pour tout le serveur',
   settingLangLanguage: 'Nouvelle langue : FR (français) ou EN (anglais)',
+  settingEventsDescription: 'Configurer les événements hebdomadaires',
+  settingEventsRole: 'Rôle pouvant modifier la liste des événements',
+  settingEventsChannel: 'Salon des sondages hebdomadaires et du programme (ce réglage les active)',
+  settingEventsVoice: 'Salon vocal où se déroulent les événements',
 
   // Errors
   genericError: 'Une erreur est survenue, consulte les logs du bot.',
@@ -151,7 +167,47 @@ export default {
     'Ce sondage est trop long pour un message Discord : raccourcis sa description ou ses options.',
   pollOver: 'Ce sondage est terminé.',
 
+  // Events
+  typeChill: 'Chill',
+  typeFarm: 'Farm',
+  typeSpecial: 'Spécial',
+  cannotManageEvents:
+    'Seuls les membres ayant le rôle des événements, ou « Gérer le serveur », peuvent modifier la liste des événements.',
+  eventNotFound: ({ name }) => `**${name}** n'est pas dans la liste des événements.`,
+  eventExists: ({ name }) => `**${name}** est déjà dans la liste des événements.`,
+  tooManyEvents: ({ max }) => `La liste est pleine (${max} événements) : retires-en un d'abord.`,
+  invalidImage: ({ max }) => `L'image doit être un fichier PNG ou JPEG de ${max} Mo maximum.`,
+  imageNotDownloaded: "Je n'ai pas pu télécharger l'image : réessaie.",
+  eventAdded: ({ name, type }) => `**${name}** (${type}) ajouté à la liste des événements.`,
+  eventRemoved: ({ name }) => `**${name}** retiré de la liste des événements.`,
+  eventUnchanged:
+    'Rien à changer : remplis au moins un champ parmi `new_name`, `new_type`, `new_description` et `new_image`.',
+  eventUpdated: ({ name, type }) => `Mis à jour : **${name}** (${type})`,
+  noEventsInList: 'La liste des événements est vide : ajoutes-en un avec `/event add`.',
+  eventListTitle: ({ count }) => `Événements (${plural(count, 'événement')})`,
+  eventListItem: ({ name, type, description }) => `**${name}** (${type}) : ${description}`,
+  slotName: ({ date }) => {
+    const day = new Intl.DateTimeFormat('fr', { weekday: 'long', month: 'long', day: 'numeric' });
+    return `${day.format(date)}, ${date.getHours()}h`;
+  },
+  datesPollTitle: 'Quand es-tu disponible la semaine prochaine ?',
+  eventsPollTitle: 'Que veux-tu faire la semaine qui arrive ?',
+  eventsReminder: ({ end }) => `⏰ N'oublie pas de voter ! Fin du sondage : ${end}.`,
+  scheduleTitle: 'Les événements de la semaine',
+  scheduleItem: ({ name, date, url, count }) =>
+    `${date} : [${name}](${url}) (${plural(count, 'membre')} à la fois ${count < 2 ? 'intéressé et disponible' : 'intéressés et disponibles'})`,
+  scheduleEmpty: "Aucun événement n'a pu être programmé cette semaine.",
+
   // Settings
+  noEventSetting: 'Rien à changer : remplis au moins un champ parmi `role`, `channel` et `voice`.',
+  botCannotCreateEvents: 'Il me faut la permission « Créer des évènements » sur ce serveur.',
+  botCannotUseVoice:
+    'Dans ce salon vocal, il me faut les permissions « Voir le salon », « Se connecter » et « Créer des évènements ».',
+  eventSettingsSaved: ({ role, channel, voice }) =>
+    `Événements hebdomadaires :
+- Liste gérée par : ${role ?? 'les membres ayant « Gérer le serveur »'}
+- Sondages et programme : ${channel ?? 'aucun salon, donc aucun sondage'}
+- Salon vocal : ${voice ?? 'aucun'}`,
   languageChanged: 'Le bot parle maintenant français.',
   commandsNotUpdated:
     "Le bot parle maintenant français, mais je n'ai pas pu mettre à jour les commandes : leurs descriptions changeront au redémarrage du bot.",

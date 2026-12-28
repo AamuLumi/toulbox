@@ -29,9 +29,25 @@ export default {
   pollCreateDescription: 'Create a poll in this channel, with up to 20 items',
   pollCloneDescription: 'Create a poll from an existing one, open or closed',
   pollId: 'ID of the poll: start typing its ID or title to get suggestions',
+  eventCommandDescription: 'Manage the events offered in the weekly polls',
+  eventAddDescription: ({ max }) => `Add an event to the list (${max} at most)`,
+  eventName: ({ max }) => `Name of the event, up to ${max} characters`,
+  eventType: 'Type of event, used to choose its day',
+  eventDescription: ({ max }) => `Description of the event, up to ${max} characters`,
+  eventImage: 'Cover image of the event (PNG or JPEG)',
+  eventRemoveDescription: 'Remove an event from the list',
+  eventEditDescription: 'Change an event of the list',
+  eventNewType: 'Optional: new type (leave out to keep the current one)',
+  eventNewDescription: 'Optional: new description (leave out to keep the current one)',
+  eventNewImage: 'Optional: new image, PNG or JPEG (leave out to keep the current one)',
+  eventListDescription: 'Show the list of events',
   settingDescription: 'Change the settings of the bot',
   settingLangDescription: 'Change the language of the bot, for the whole server',
   settingLangLanguage: 'New language: FR (French) or EN (English)',
+  settingEventsDescription: 'Set up the weekly events',
+  settingEventsRole: 'Role that can change the list of events',
+  settingEventsChannel: 'Channel for the weekly polls and the schedule (this turns them on)',
+  settingEventsVoice: 'Voice channel where the events take place',
 
   // Errors
   genericError: 'Something went wrong, check the bot logs.',
@@ -143,7 +159,48 @@ export default {
   pollTooLong: 'This poll is too long for a Discord message: shorten its description or its items.',
   pollOver: 'This poll is over.',
 
+  // Events
+  typeChill: 'Chill',
+  typeFarm: 'Farm',
+  typeSpecial: 'Special',
+  cannotManageEvents:
+    'Only members with the event role, or with "Manage Server", can change the list of events.',
+  eventNotFound: ({ name }) => `**${name}** is not in the list of events.`,
+  eventExists: ({ name }) => `**${name}** is already in the list of events.`,
+  tooManyEvents: ({ max }) => `The list is full (${max} events): remove one first.`,
+  invalidImage: ({ max }) => `The image must be a PNG or JPEG file of at most ${max} MB.`,
+  imageNotDownloaded: 'I could not download the image: try again.',
+  eventAdded: ({ name, type }) => `**${name}** (${type}) added to the list of events.`,
+  eventRemoved: ({ name }) => `**${name}** removed from the list of events.`,
+  eventUnchanged:
+    'Nothing to change: fill in at least one of `new_name`, `new_type`, `new_description` and `new_image`.',
+  eventUpdated: ({ name, type }) => `Updated: **${name}** (${type})`,
+  noEventsInList: 'The list of events is empty: add one with `/event add`.',
+  eventListTitle: ({ count }) => `Events (${plural(count, 'event')})`,
+  eventListItem: ({ name, type, description }) => `**${name}** (${type}): ${description}`,
+  slotName: ({ date }) => {
+    const day = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' });
+    const hour = new Intl.DateTimeFormat('en', { hour: 'numeric' });
+    return `${day.format(date)}, ${hour.format(date)}`;
+  },
+  datesPollTitle: 'When are you available next week?',
+  eventsPollTitle: 'What do you want to do this coming week?',
+  eventsReminder: ({ end }) => `⏰ Don't forget to vote! The poll ends ${end}.`,
+  scheduleTitle: "This week's events",
+  scheduleItem: ({ name, date, url, count }) =>
+    `${date}: [${name}](${url}) (${plural(count, 'interested member')} available)`,
+  scheduleEmpty: 'No event could be scheduled this week.',
+
   // Settings
+  noEventSetting: 'Nothing to change: fill in at least one of `role`, `channel` and `voice`.',
+  botCannotCreateEvents: 'I need the "Create Events" permission on this server.',
+  botCannotUseVoice:
+    'In this voice channel, I need the "View Channel", "Connect" and "Create Events" permissions.',
+  eventSettingsSaved: ({ role, channel, voice }) =>
+    `Weekly events:
+- List managed by: ${role ?? 'members with "Manage Server"'}
+- Polls and schedule: ${channel ?? 'no channel, so no polls'}
+- Voice channel: ${voice ?? 'none'}`,
   languageChanged: 'The bot now speaks English.',
   commandsNotUpdated:
     'The bot now speaks English, but I could not update the commands: their descriptions will change when the bot restarts.',

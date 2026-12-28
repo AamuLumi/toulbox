@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { MessageType } from 'discord.js';
-import { buildCommands, CREATE, EDIT, POLL, ROLES, SETTING, WATCHLIST } from '../src/commands.js';
+import {
+  buildCommands,
+  CREATE,
+  EDIT,
+  EVENT,
+  POLL,
+  ROLES,
+  SETTING,
+  WATCHLIST,
+} from '../src/commands.js';
 import { handleInteraction, handleMessage } from '../src/handlers.js';
 import { Store } from '../src/store.js';
 
@@ -110,7 +119,7 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
 test('command definitions are valid', () => {
   assert.deepEqual(
     buildCommands().map((command) => command.toJSON().name),
-    [CREATE, EDIT, ROLES, WATCHLIST, POLL, SETTING],
+    [CREATE, EDIT, ROLES, WATCHLIST, POLL, EVENT, SETTING],
   );
 });
 

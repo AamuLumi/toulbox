@@ -6,7 +6,8 @@ import {
   MessageType,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, MAX_LENGTH, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
+import { CREATE, EDIT, EVENT, MAX_LENGTH, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
+import { handleEvent } from './events.js';
 import { t } from './i18n.js';
 import { handlePoll, submitPoll, submittedText, suggestPolls } from './poll-commands.js';
 import { openBallot, vote } from './polls.js';
@@ -19,9 +20,10 @@ import {
   MAX_ROLES,
   NO_PINGS,
   NOTICE_MS,
+  suggestNames,
   UserError,
 } from './shared.js';
-import { handleWatchlist, suggestNames } from './watchlist.js';
+import { handleWatchlist } from './watchlist.js';
 
 const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
 
@@ -243,16 +245,19 @@ const commandHandlers = {
   [EDIT]: (interaction, { store }) => showText(interaction, store),
   [ROLES]: (interaction, { store }) => chooseRoles(interaction, store),
   [WATCHLIST]: handleWatchlist,
+  [EVENT]: handleEvent,
   [SETTING]: (interaction, { settings }) => handleSetting(interaction, settings),
 };
 
 export async function handleInteraction(interaction, stores) {
-  const { store, watchlist, polls } = stores;
+  const { store, watchlist, polls, events } = stores;
   if (!interaction.inCachedGuild()) return;
   if (interaction.isAutocomplete()) {
     // Autocomplete cannot show an error, so a failure is only logged.
     if (interaction.commandName === WATCHLIST) {
-      await suggestNames(interaction, watchlist).catch(console.error);
+      await suggestNames(interaction, watchlist.items).catch(console.error);
+    } else if (interaction.commandName === EVENT) {
+      await suggestNames(interaction, events.items).catch(console.error);
     } else if (interaction.commandName === POLL) {
       await suggestPolls(interaction, polls).catch(console.error);
     }

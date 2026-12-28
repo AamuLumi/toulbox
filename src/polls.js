@@ -178,22 +178,28 @@ function resultsMessage(poll) {
 
 // --- Start ------------------------------------------------------------------
 
-/** Publishes a poll in the current channel. The caller has validated its definition. */
+/** Publishes a member's poll in the current channel. The caller has validated its definition. */
 export async function startPoll(interaction, polls, definition) {
   const { channel, client, user } = interaction;
   assertCanPublish(interaction.member, channel);
+  const { poll, message } = await launchPoll({ client, channel, user }, polls, definition);
+  await confirm(interaction, t('pollStarted', { id: poll.id, url: message.url }));
+}
+
+/** Publishes a poll on behalf of `user`. `endsAt` can be given to end it at an exact time. */
+export async function launchPoll({ client, channel, user }, polls, definition) {
   const { duration, items } = definition;
   const draft = {
     description: '',
     roleIds: [],
     showVotes: false,
     showVoters: false,
+    endsAt: duration ? Date.now() + duration * 60_000 : null,
     ...definition,
     maxVotes: Math.min(definition.maxVotes, items.length),
     channelId: channel.id,
     messageId: null,
     startedBy: user.id,
-    endsAt: duration ? Date.now() + duration * 60_000 : null,
   };
   // Only reachable with names full of escaped Markdown. The margin is for vote counts.
   if (describePoll({ ...draft, votes: [] }, false).length > MAX_DESCRIPTION - 200) {
@@ -213,7 +219,7 @@ export async function startPoll(interaction, polls, definition) {
   schedulePollEnd(client, polls, poll);
   await polls.save();
   log(user, `poll-start id=${poll.id} message=${message.id}`);
-  await confirm(interaction, t('pollStarted', { id: poll.id, url: message.url }));
+  return { poll, message };
 }
 
 // --- End --------------------------------------------------------------------

@@ -1,22 +1,13 @@
 import { randomInt } from 'node:crypto';
-import { EmbedBuilder, escapeMarkdown, MessageFlags } from 'discord.js';
+import { escapeMarkdown } from 'discord.js';
 import { t } from './i18n.js';
 import { closePoll, startPoll } from './polls.js';
-import { confirm, isAdmin, log, NO_PINGS, UserError } from './shared.js';
+import { confirm, isAdmin, log, readOption, showList, UserError } from './shared.js';
 
 const WATCHLIST_POLL = 'watchlist';
 const MAX_POLL_ITEMS = 15;
-const MAX_CHOICES = 25; // Discord's limit for autocomplete
-const MAX_DESCRIPTION = 4096; // Discord's limit for an embed description
 
 // --- List -------------------------------------------------------------------
-
-function readOption(interaction, option) {
-  const value = interaction.options.getString(option);
-  if (value === null) return null;
-  if (!value.trim()) throw new UserError(t('emptyOption', { option }));
-  return value.trim();
-}
 
 function findItem(interaction, watchlist) {
   const name = readOption(interaction, 'name');
@@ -76,38 +67,16 @@ async function edit(interaction, watchlist) {
   );
 }
 
-/** Shows the whole list, privately, in as many messages as needed. */
 async function list(interaction, watchlist) {
   if (!watchlist.items.length) {
     throw new UserError(t('emptyWatchlist'));
   }
-  const pages = [''];
-  for (const { name, access, addedBy } of watchlist.items) {
-    const line = `- ${t('listItem', { name: escapeMarkdown(name), access, member: `<@${addedBy}>` })}\n`;
-    if (pages.at(-1).length + line.length > MAX_DESCRIPTION) pages.push('');
-    pages[pages.length - 1] += line;
-  }
-
-  const title = t('listTitle', { count: watchlist.items.length });
-  const [first, ...rest] = pages.map((page) => new EmbedBuilder().setDescription(page));
-  await interaction.editReply({ embeds: [first.setTitle(title)], allowedMentions: NO_PINGS });
-  for (const embed of rest) {
-    await interaction.followUp({
-      embeds: [embed],
-      flags: MessageFlags.Ephemeral,
-      allowedMentions: NO_PINGS,
-    });
-  }
-}
-
-/** Suggests existing names for `/watchlist remove` and `/watchlist edit`. */
-export async function suggestNames(interaction, watchlist) {
-  const typed = interaction.options.getFocused().trim().toLowerCase();
-  await interaction.respond(
-    watchlist.items
-      .filter(({ name }) => name.toLowerCase().includes(typed))
-      .slice(0, MAX_CHOICES)
-      .map(({ name }) => ({ name, value: name })),
+  await showList(
+    interaction,
+    t('listTitle', { count: watchlist.items.length }),
+    watchlist.items.map(({ name, access, addedBy }) =>
+      t('listItem', { name: escapeMarkdown(name), access, member: `<@${addedBy}>` }),
+    ),
   );
 }
 
