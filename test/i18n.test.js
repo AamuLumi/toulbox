@@ -25,6 +25,7 @@ async function run({ commandName, subcommand, options = {}, watchlist, settings,
     isAutocomplete: () => false,
     isRoleSelectMenu: () => false,
     isButton: () => false,
+    isModalSubmit: () => false,
     isCommand: () => true,
     isChatInputCommand: () => true,
     async deferReply() {
@@ -35,7 +36,7 @@ async function run({ commandName, subcommand, options = {}, watchlist, settings,
       this.answer = payload.content ?? payload;
     },
   };
-  await handleInteraction(interaction, null, watchlist, settings);
+  await handleInteraction(interaction, { watchlist, settings });
   return interaction.answer;
 }
 

@@ -6,15 +6,19 @@ import { test } from 'node:test';
 import { ButtonStyle } from 'discord.js';
 import { WATCHLIST } from '../src/commands.js';
 import { handleInteraction } from '../src/handlers.js';
-import { schedulePollEnd } from '../src/watchlist.js';
+import { PollStore } from '../src/poll-store.js';
+import { resumePolls } from '../src/polls.js';
 import { WatchlistStore } from '../src/watchlist-store.js';
 
 const MINUTE = 60_000;
 let lastId = 0;
 
 async function setup() {
-  const file = join(await mkdtemp(join(tmpdir(), 'bot-')), 'watchlist.json');
+  const dir = await mkdtemp(join(tmpdir(), 'bot-'));
+  const file = join(dir, 'watchlist.json');
+  const pollsFile = join(dir, 'polls.json');
   const watchlist = await WatchlistStore.open(file);
+  const polls = await PollStore.open(pollsFile);
   const channel = {
     id: '10',
     sent: [],
@@ -44,6 +48,7 @@ async function setup() {
       isAutocomplete: () => false,
       isRoleSelectMenu: () => false,
       isButton: () => false,
+      isModalSubmit: () => false,
       isCommand: () => false,
       isChatInputCommand: () => false,
       async deferUpdate() {
@@ -66,7 +71,7 @@ async function setup() {
       },
       ...extra,
     };
-    await handleInteraction(interaction, null, watchlist);
+    await handleInteraction(interaction, { watchlist, polls });
     return interaction.answer;
   };
   const command = (user, subcommand, options = {}) =>
@@ -92,7 +97,7 @@ async function setup() {
       await watchlist.add({ name: `Movie ${i}`, access: 'Netflix', addedBy: 'alice' });
     }
   };
-  return { file, watchlist, channel, client, command, click, suggest, fill };
+  return { file, pollsFile, watchlist, polls, channel, client, command, click, suggest, fill };
 }
 
 const buttonsOf = (message) =>
@@ -198,13 +203,13 @@ test('a poll offers at most 15 distinct items and fits in Discord limits', async
 
 test('votes stay hidden until the poll ends on time', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const { watchlist, channel, command, click, fill } = await setup();
+  const { polls, channel, command, click, fill } = await setup();
   await fill(3);
   await command('alice', 'poll', { duration: 5 });
   assert.match(await command('bob', 'poll', { duration: 5 }), /already in progress/);
   const [open] = buttonsOf(channel.sent[0]);
   const [first, second] = buttonsOf(await click('alice', open));
-  const names = watchlist.poll.items.map(({ name }) => name);
+  const names = polls.open[0].items.map(({ name }) => name);
 
   await click('alice', first);
   assert.deepEqual(blueOf(await click('alice', second)), [names[0], names[1]]);
@@ -214,10 +219,13 @@ test('votes stay hidden until the poll ends on time', async (t) => {
   assert.deepEqual(blueOf(await click('alice', open)), [names[1]]);
   t.mock.timers.tick(5 * MINUTE - 1);
   assert.equal(channel.sent.length, 1);
-  assert.equal(channel.edits.length, 0);
+  // During the poll, only the names of voters are public, in the order of their first vote.
+  const during = embedOf(channel.edits.at(-1));
+  assert.deepEqual(during.fields, [{ name: 'Already voted (2)', value: '<@alice>, <@bob>' }]);
+  assert.doesNotMatch(during.description, /\d votes?\b/);
 
   t.mock.timers.tick(1);
-  await waitFor(() => channel.edits.length === 1);
+  await waitFor(() => channel.edits.at(-1).components.length === 0);
   const results = embedOf(channel.sent[1]);
   assert.equal(results.description, '2 members voted.');
   assert.deepEqual(
@@ -225,15 +233,14 @@ test('votes stay hidden until the poll ends on time', async (t) => {
     [`🏆 ${names[1]}: 2 votes`, `${names[0]}: 0 votes`, `${names[2]}: 0 votes`],
   );
   assert.equal(channel.sent[1].reply.messageReference, '101');
-  assert.deepEqual(channel.edits[0].components, []);
-  assert.equal(watchlist.poll, null);
+  assert.equal(polls.open.length, 0);
   assert.match(await click('alice', first), /over/);
   assert.match(await click('alice', open), /over/);
 });
 
 test('poll-close publishes the results once', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const { watchlist, channel, command, fill } = await setup();
+  const { polls, channel, command, fill } = await setup();
   assert.match(await command('alice', 'poll-close'), /No poll/);
   await fill(1);
   await command('alice', 'poll', { duration: 5 });
@@ -249,29 +256,29 @@ test('poll-close publishes the results once', async (t) => {
   t.mock.timers.tick(MINUTE);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(channel.sent.length, 3);
-  assert.ok(watchlist.poll);
+  assert.equal(polls.open.length, 1);
 });
 
 test('a poll that ended during a restart is closed with its votes', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const { file, watchlist, channel, client, command, click, fill } = await setup();
+  const { pollsFile, polls, channel, client, command, click, fill } = await setup();
   await fill(1);
   await command('alice', 'poll', { duration: 5 });
   const ballot = await click('alice', buttonsOf(channel.sent[0])[0]);
   await click('alice', buttonsOf(ballot)[0]);
 
-  const reopened = await WatchlistStore.open(file);
+  const reopened = await PollStore.open(pollsFile);
   t.mock.timers.setTime(Date.now() + 10 * MINUTE);
-  await watchlist.setPoll(null); // the first instance has stopped, so its timer must do nothing
-  schedulePollEnd(client, reopened);
+  await polls.close(polls.open[0]); // the first instance has stopped, so its timer must do nothing
+  resumePolls(client, reopened);
   t.mock.timers.tick(1);
-  await waitFor(() => reopened.poll === null);
+  await waitFor(() => reopened.open.length === 0);
   assert.equal(embedOf(channel.sent.at(-1)).fields[0].name, '🏆 Movie 1: 1 vote');
 });
 
 test('a failure to publish never loses the votes or blocks polls', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const { watchlist, channel, client, command, fill } = await setup();
+  const { polls, channel, client, command, fill } = await setup();
   await fill(1);
   const { send } = channel;
   const fail = (code) => async () => {
@@ -280,15 +287,15 @@ test('a failure to publish never loses the votes or blocks polls', async (t) => 
 
   channel.send = fail(50013);
   assert.match(await command('alice', 'poll', { duration: 5 }), /missing permissions/);
-  assert.equal(watchlist.poll, null);
+  assert.equal(polls.open.length, 0);
 
   channel.send = send;
   await command('alice', 'poll', { duration: 5 });
   channel.send = fail(50013);
   assert.match(await command('alice', 'poll-close'), /missing permissions/);
-  assert.ok(watchlist.poll);
+  assert.equal(polls.open.length, 1);
 
   client.channels.fetch = fail(10003);
   assert.match(await command('alice', 'poll-close'), /no longer exists/);
-  assert.equal(watchlist.poll, null);
+  assert.equal(polls.open.length, 0);
 });

@@ -1,9 +1,10 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { buildCommands } from './commands.js';
 import { handleInteraction, handleMessage } from './handlers.js';
+import { PollStore } from './poll-store.js';
+import { resumePolls } from './polls.js';
 import { SettingsStore } from './settings-store.js';
 import { Store } from './store.js';
-import { schedulePollEnd } from './watchlist.js';
 import { WatchlistStore } from './watchlist-store.js';
 
 const {
@@ -11,6 +12,7 @@ const {
   GUILD_ID,
   DATA_FILE = 'data/messages.json',
   WATCHLIST_FILE = 'data/watchlist.json',
+  POLLS_FILE = 'data/polls.json',
   SETTINGS_FILE = 'data/settings.json',
 } = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) {
@@ -20,13 +22,14 @@ if (!DISCORD_TOKEN || !GUILD_ID) {
 
 const store = await Store.open(DATA_FILE);
 const watchlist = await WatchlistStore.open(WATCHLIST_FILE);
+const polls = await PollStore.open(POLLS_FILE);
 const settings = await SettingsStore.open(SETTINGS_FILE);
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
 });
 
 client.once(Events.ClientReady, async () => {
-  schedulePollEnd(client, watchlist);
+  resumePolls(client, polls);
   try {
     await client.application.commands.set(buildCommands(), GUILD_ID);
     console.log(`Logged in as ${client.user.tag}, commands registered.`);
@@ -40,7 +43,7 @@ client.once(Events.ClientReady, async () => {
 });
 
 client.on(Events.InteractionCreate, (interaction) =>
-  handleInteraction(interaction, store, watchlist, settings),
+  handleInteraction(interaction, { store, watchlist, polls, settings }),
 );
 client.on(Events.MessageCreate, (message) => handleMessage(message, store));
 client.on(Events.Error, console.error);

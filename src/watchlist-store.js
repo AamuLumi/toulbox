@@ -2,11 +2,7 @@ import { JsonFile } from './json-file.js';
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
-/**
- * The watchlist and its current poll, in a JSON file.
- * - items: `{ name, access, addedBy }`, with names unique regardless of case
- * - poll: null or `{ id, channelId, messageId, startedBy, endsAt, items: [{ name, access, voters }] }`
- */
+/** The watchlist, in a JSON file. Items are `{ name, access, addedBy }`, with unique names. */
 export class WatchlistStore {
   #json;
 
@@ -15,15 +11,11 @@ export class WatchlistStore {
   }
 
   static async open(file) {
-    return new WatchlistStore(await JsonFile.open(file, { items: [], poll: null }));
+    return new WatchlistStore(await JsonFile.open(file, { items: [] }));
   }
 
   get items() {
     return this.#json.data.items;
-  }
-
-  get poll() {
-    return this.#json.data.poll;
   }
 
   find(name) {
@@ -40,12 +32,7 @@ export class WatchlistStore {
     await this.save();
   }
 
-  async setPoll(poll) {
-    this.#json.data.poll = poll;
-    await this.save();
-  }
-
-  /** Call after changing an item or the poll in place. */
+  /** Call after changing an item in place. */
   save() {
     return this.#json.save();
   }

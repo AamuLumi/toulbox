@@ -6,21 +6,23 @@ import {
   MessageType,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, MAX_LENGTH, ROLES, SETTING, WATCHLIST } from './commands.js';
+import { CREATE, EDIT, MAX_LENGTH, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
 import { t } from './i18n.js';
+import { handlePoll, submitPoll, submittedText, suggestPolls } from './poll-commands.js';
+import { openBallot, vote } from './polls.js';
 import { handleSetting } from './settings.js';
 import {
   assertCanPublish,
   confirm,
   isAdmin,
   log,
+  MAX_ROLES,
   NO_PINGS,
   NOTICE_MS,
   UserError,
 } from './shared.js';
-import { handleWatchlist, openBallot, suggestNames, vote } from './watchlist.js';
+import { handleWatchlist, suggestNames } from './watchlist.js';
 
-const MAX_ROLES = 25; // Discord's limit for a select menu
 const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
 
 // Keys of the texts to show for Discord API error codes.
@@ -240,16 +242,19 @@ const commandHandlers = {
   [CREATE]: (interaction, { store }) => create(interaction, store),
   [EDIT]: (interaction, { store }) => showText(interaction, store),
   [ROLES]: (interaction, { store }) => chooseRoles(interaction, store),
-  [WATCHLIST]: (interaction, { watchlist }) => handleWatchlist(interaction, watchlist),
+  [WATCHLIST]: handleWatchlist,
   [SETTING]: (interaction, { settings }) => handleSetting(interaction, settings),
 };
 
-export async function handleInteraction(interaction, store, watchlist, settings) {
+export async function handleInteraction(interaction, stores) {
+  const { store, watchlist, polls } = stores;
   if (!interaction.inCachedGuild()) return;
   if (interaction.isAutocomplete()) {
     // Autocomplete cannot show an error, so a failure is only logged.
     if (interaction.commandName === WATCHLIST) {
       await suggestNames(interaction, watchlist).catch(console.error);
+    } else if (interaction.commandName === POLL) {
+      await suggestPolls(interaction, polls).catch(console.error);
     }
     return;
   }
@@ -263,14 +268,20 @@ export async function handleInteraction(interaction, store, watchlist, settings)
       const [action, ...args] = interaction.customId.split(':');
       if (action === 'ballot') {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        await openBallot(interaction, watchlist, args);
+        await openBallot(interaction, polls, args);
       } else if (action === 'vote') {
         await interaction.deferUpdate();
-        await vote(interaction, watchlist, args);
+        await vote(interaction, polls, args);
       }
+    } else if (interaction.isModalSubmit()) {
+      if (interaction.customId !== 'poll') return;
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await submitPoll(interaction, polls);
+    } else if (interaction.isCommand() && interaction.commandName === POLL) {
+      await handlePoll(interaction, polls);
     } else if (interaction.isCommand() && Object.hasOwn(commandHandlers, interaction.commandName)) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await commandHandlers[interaction.commandName](interaction, { store, watchlist, settings });
+      await commandHandlers[interaction.commandName](interaction, stores);
     }
   } catch (error) {
     await reportError(interaction, error);
@@ -285,7 +296,9 @@ async function reportError(interaction, error) {
   if (interaction.isButton()) reply.components = [];
 
   // The submitted text is returned as an attachment so nobody ever loses their work.
-  const text = interaction.isChatInputCommand() ? interaction.options.getString('text') : null;
+  let text = null;
+  if (interaction.isChatInputCommand()) text = interaction.options.getString('text');
+  else if (interaction.isModalSubmit()) text = submittedText(interaction);
   if (text?.trim()) {
     reply.content += `\n${t('textAttached')}`;
     reply.files = [new AttachmentBuilder(Buffer.from(text), { name: t('textFile') })];

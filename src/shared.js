@@ -3,6 +3,8 @@ import { t } from './i18n.js';
 
 export const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
 
+export const MAX_ROLES = 25; // Discord's limit for a select menu
+
 export const NOTICE_MS = 10_000; // how long confirmations and public notices stay visible
 
 /** Error whose text is meant for the user. */

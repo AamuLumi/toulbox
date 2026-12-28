@@ -7,11 +7,13 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { locales, t } from './i18n.js';
+import { MAX_POLL_MINUTES } from './polls.js';
 
 export const CREATE = 'create';
 export const EDIT = 'Edit message';
 export const ROLES = 'Editor roles';
 export const WATCHLIST = 'watchlist';
+export const POLL = 'poll';
 export const SETTING = 'setting';
 
 export const MAX_LENGTH = 2000; // Discord's limit for a bot message
@@ -19,7 +21,6 @@ export const MAX_LENGTH = 2000; // Discord's limit for a bot message
 // Low enough for a poll of 15 items to fit in an embed (6000 characters), even with escaped names.
 const MAX_NAME_LENGTH = 80; // also Discord's limit for a button label
 const MAX_ACCESS_LENGTH = 200;
-const MAX_POLL_MINUTES = 7 * 24 * 60;
 
 const nameOption = (name, description) => (option) =>
   option.setName(name).setDescription(description).setMaxLength(MAX_NAME_LENGTH);
@@ -27,6 +28,9 @@ const accessOption = (name, description) => (option) =>
   option.setName(name).setDescription(description).setMaxLength(MAX_ACCESS_LENGTH);
 const existingName = (option) =>
   nameOption('name', t('existingName'))(option).setRequired(true).setAutocomplete(true);
+
+const pollId = (option) =>
+  option.setName('id').setDescription(t('pollId')).setRequired(true).setAutocomplete(true);
 
 /**
  * Shows a context menu command under a translated name. The real name never changes: the bot
@@ -117,6 +121,20 @@ export const buildCommands = () => [
     )
     .addSubcommand((command) =>
       command.setName('poll-close').setDescription(t('pollCloseDescription')),
+    ),
+
+  // Open to everyone who can write in the channel. The bot itself checks who can close a poll.
+  new SlashCommandBuilder()
+    .setName(POLL)
+    .setDescription(t('pollCommandDescription'))
+    .addSubcommand((command) =>
+      command.setName('create').setDescription(t('pollCreateDescription')),
+    )
+    .addSubcommand((command) =>
+      command.setName('close').setDescription(t('pollCloseDescription')).addIntegerOption(pollId),
+    )
+    .addSubcommand((command) =>
+      command.setName('clone').setDescription(t('pollCloneDescription')).addIntegerOption(pollId),
     ),
 
   new SlashCommandBuilder()

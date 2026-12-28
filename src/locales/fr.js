@@ -27,6 +27,10 @@ export default {
   pollDescription: 'Lancer un sondage sur 15 éléments maximum de la watchlist, tirés au hasard',
   pollDuration: ({ max }) => `Durée du sondage en minutes, de 1 à ${max} (7 jours)`,
   pollCloseDescription: 'Terminer le sondage que tu as lancé et afficher ses résultats',
+  pollCommandDescription: 'Créer et gérer des sondages',
+  pollCreateDescription: 'Créer un sondage dans ce salon, avec 20 options maximum',
+  pollCloneDescription: "Créer un sondage à partir d'un autre, ouvert ou fermé",
+  pollId: 'ID du sondage : commence à taper son ID ou son titre pour avoir des suggestions',
   settingDescription: 'Changer les réglages du bot',
   settingLangDescription: 'Changer la langue du bot, pour tout le serveur',
   settingLangLanguage: 'Nouvelle langue : FR (français) ou EN (anglais)',
@@ -84,23 +88,65 @@ export default {
   listItem: ({ name, access, member }) => `**${name}** : ${access} (${member})`,
 
   // Polls
-  pollTitle: 'Que regarde-t-on ?',
-  pollEnd: ({ end }) => `Les votes restent cachés jusqu'à la fin du sondage : ${end}`,
+  watchlistPollTitle: 'Que regarde-t-on ?',
+  pollModalTitle: 'Nouveau sondage',
+  pollModalName: 'Titre',
+  pollModalDescription: 'Description (facultatif)',
+  pollModalItems: 'Options de vote',
+  pollModalItemsHelp: ({ max, length }) =>
+    `Une par ligne, ${max} au maximum, ${length} caractères maximum chacune`,
+  pollModalRoles: 'Rôles pouvant voter (facultatif)',
+  pollModalRolesHelp: 'Laisse vide pour que tout le monde puisse voter',
+  pollModalSettings: 'Paramètres',
+  pollModalSettingsHelp:
+    'votesDisplayedDuringVote : true/false, duration : minutes (0 = sans fin), votes : max par membre',
+  pollVotes: ({ max, total }) => {
+    if (max >= total) return "Vote pour autant d'options que tu veux.";
+    return `${plural(max, 'vote')} par personne.`;
+  },
+  pollHidden: "Les votes restent cachés jusqu'à la fin du sondage.",
+  pollEnd: ({ end }) => `Fin du sondage : ${end}`,
+  pollNoEnd: "Le sondage reste ouvert jusqu'à sa fermeture manuelle.",
+  pollRoles: 'Qui peut voter',
+  pollVoters: ({ count }) => `Ont déjà voté (${count})`,
+  moreVoters: ({ count }) => `et ${plural(count, 'autre')}`,
+  pollFooter: ({ id }) => `Sondage n° ${id}`,
   voteButton: 'Voter',
-  ballot:
-    "Choisis autant d'éléments que tu veux. Tes votes sont en bleu : reclique pour en retirer un.",
-  resultsTitle: 'Résultats du sondage',
+  ballot: ({ max, total }) => {
+    if (max >= total) {
+      return "Choisis autant d'options que tu veux. Tes votes sont en bleu : reclique pour en retirer un.";
+    }
+    if (max === 1) {
+      return 'Choisis une option. Ton vote est en bleu : clique sur une autre pour le changer, ou reclique pour le retirer.';
+    }
+    return `Choisis jusqu'à ${max} options. Tes votes sont en bleu : reclique pour en retirer un.`;
+  },
+  resultsTitle: ({ title }) => `Résultats : ${title}`,
   resultsVoters: ({ count }) =>
     count ? `${plural(count, 'membre')} ${count < 2 ? 'a' : 'ont'} voté.` : "Personne n'a voté.",
   resultsItem: ({ name, count }) => `${name} : ${plural(count, 'vote')}`,
   pollInProgress:
     "Un sondage est déjà en cours. Le membre qui l'a lancé, ou un membre ayant « Gérer le serveur », peut le terminer avec `/watchlist poll-close`.",
-  pollStarted: ({ url }) => `Sondage lancé : ${url}`,
+  pollStarted: ({ id, url }) => `Sondage n° ${id} lancé : ${url}`,
   pollChannelGone: "Le salon du sondage n'existe plus, le sondage a donc été annulé.",
   noPoll: "Aucun sondage n'est en cours.",
   notOwnPoll:
     'Seul le membre qui a lancé ce sondage, ou un membre ayant « Gérer le serveur », peut le terminer en avance.',
   pollClosed: ({ url }) => `Sondage terminé : ${url}`,
+  pollNotFound: "Je n'ai pas trouvé ce sondage : choisis-en un dans les suggestions.",
+  cannotVote: 'Aucun de tes rôles ne te permet de voter à ce sondage.',
+  emptyTitle: 'Le titre ne peut pas être vide.',
+  tooFewItems: 'Il faut au moins 2 options différentes, une par ligne.',
+  tooManyItems: ({ max, count }) =>
+    `Un sondage peut avoir ${max} options au maximum, et le tien en a ${count}.`,
+  itemTooLong: ({ max, start }) => `Une option dépasse ${max} caractères : « ${start} »`,
+  invalidSetting: ({ setting, maxDuration, maxVotes }) =>
+    `Je n'ai pas compris \`${setting}\` dans les paramètres. Format attendu : \`votesDisplayedDuringVote:true duration:10 votes:3\`
+- \`votesDisplayedDuringVote\` : \`true\` pour afficher les votes pendant le sondage, ou \`false\` (par défaut)
+- \`duration\` : en minutes, de 0 à ${maxDuration}. Avec 0 (par défaut), le sondage reste ouvert jusqu'à sa fermeture manuelle
+- \`votes\` : nombre de votes par personne, de 1 (par défaut) à ${maxVotes}`,
+  pollTooLong:
+    'Ce sondage est trop long pour un message Discord : raccourcis sa description ou ses options.',
   pollOver: 'Ce sondage est terminé.',
 
   // Settings

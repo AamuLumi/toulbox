@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Discord bot that publishes messages under its own name and lets chosen roles edit them. It also manages a community watchlist with polls. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls and manages a community watchlist. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -23,29 +23,34 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `GUILD_ID` (required)
 - `DATA_FILE` (optional, default `data/messages.json`)
 - `WATCHLIST_FILE` (optional, default `data/watchlist.json`)
+- `POLLS_FILE` (optional, default `data/polls.json`)
 - `SETTINGS_FILE` (optional, default `data/settings.json`)
 
 ## Layout
 
-- `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes the poll, wires events
-- `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `SETTING`) and `buildCommands`, their definitions in the current language
+- `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes polls, wires events
+- `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `SETTING`) and `buildCommands`, their definitions in the current language
 - `src/i18n.js`: `t(key, params)`, the text in the bot's current language, and `setLanguage`
 - `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function
 - `src/settings.js`: `/setting` subcommands
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
-- `src/watchlist.js`: `/watchlist` subcommands, votes and the end of polls
-- `src/shared.js`: what both features use (`UserError`, `NO_PINGS`, permission checks, `log`, `confirm`)
+- `src/polls.js`: poll engine used by `/poll` and `/watchlist`: public message, ballots, votes, end and results
+- `src/poll-commands.js`: `/poll` subcommands, their modal and suggestions
+- `src/watchlist.js`: `/watchlist` subcommands
+- `src/shared.js`: what several features use (`UserError`, `NO_PINGS`, permission checks, `log`, `confirm`)
 - `src/json-file.js`: `JsonFile`, queued and atomic JSON storage used by all stores
 - `src/store.js`: `Store`, a JSON file mapping message ID to an array of editor role IDs
-- `src/watchlist-store.js`: `WatchlistStore`, a JSON file holding the items and the current poll
+- `src/watchlist-store.js`: `WatchlistStore`, a JSON file holding the items
+- `src/poll-store.js`: `PollStore`, a JSON file holding all polls and the next poll ID
 - `src/settings-store.js`: `SettingsStore`, a JSON file holding the language
 - `test/bot.test.js`: tests driving `handleInteraction` and `handleMessage` with fake objects and a real temporary store
 - `test/watchlist.test.js`: the same for the watchlist
+- `test/polls.test.js`: the same for `/poll`
 - `test/i18n.test.js`: catalogs, `/setting lang` and French output
 
 ## How it works
 
-`handleInteraction` defers an ephemeral reply, then picks a function from `commandHandlers`. There are no modals.
+`handleInteraction` defers an ephemeral reply, then picks a function from `commandHandlers`. `/poll` is the exception: a modal must be the first response, so its handler defers by itself when needed.
 
 - `/create text roles? channel?`: publishes the message. `roles` is a string of role mentions, because Discord has no multi-role option.
 - **Edit message** (message context menu): shows the current text to copy, since bots cannot fill in a user's input box. It also records a pending edit for that user and message, in memory (`pendingEdits`), with the text's fingerprint and a 30-minute expiry.
@@ -55,7 +60,11 @@ Editing goes through `handleMessage`: when a user with a pending edit replies to
 
 Message content lives only in Discord. `Store` holds only the editor roles.
 
-`/watchlist` has the subcommands `add`, `remove`, `edit`, `list`, `poll` and `poll-close`. A poll is a public message listing names only, with a **Vote** button (`ballot:<pollId>`) that opens an ephemeral ballot. The ballot has one button per item (`vote:<pollId>:<index>`); clicking toggles a vote and redraws the ballot, with the member's votes in blue. `schedulePollEnd` sets a timer when a poll starts and again at startup. The results are a new message replying to the poll, whose button is then removed.
+`/poll create` and `/poll clone` open the same modal. Discord allows 5 fields per modal, so three settings share a text field, written as `votesDisplayedDuringVote:true duration:10 votes:3` (`formatSettings` and `readSettings`). Anything unrecognized in it is refused. On submission (`customId`: `poll`), `submitPoll` calls `startPoll`.
+
+`/watchlist` has the subcommands `add`, `remove`, `edit`, `list`, `poll` and `poll-close`. `poll` and `poll-close` use the poll engine.
+
+A poll is a public message listing the items and the voters, with a **Vote** button (`ballot:<pollId>`) that opens an ephemeral ballot. The ballot has one button per item (`vote:<pollId>:<index>`); clicking toggles a vote and redraws the ballot, with the member's votes in blue. A timer is set when a poll with a duration starts, and again at startup (`resumePolls`). The results are a new message replying to the poll, whose button is then removed.
 
 `/setting lang` saves the language, applies it to `t`, then registers the commands again, since Discord stores their descriptions. The language is global, not per user.
 
@@ -69,13 +78,16 @@ Message content lives only in Discord. `Store` holds only the editor roles.
 - The bot only acts on its own messages.
 - Every send and edit passes `allowedMentions: NO_PINGS`.
 - An edit is refused once if the text changed since that user's **Edit message**. Sending the reply again overwrites.
-- Never lose the user's text: a failed `/create` returns it as an attachment, and a reply is deleted only after a successful edit.
+- Never lose the user's text: a failed `/create` or poll modal returns it as an attachment, and a reply is deleted only after a successful edit.
 - Store writes are queued and atomic (temporary file, then rename). A corrupt file must stop startup, never be overwritten.
 - Only the member who added an item, or "Manage Server", can edit or remove it. Only the member who started a poll, or "Manage Server", can end it early. The other subcommands are open to everyone.
-- There is at most one poll. It works on a copy of the items and is saved at each vote, so it survives restarts.
-- Nothing public reveals votes before a poll ends. Votes only show on the member's ephemeral ballot, with no confirmation message.
-- Poll results are published once, and the poll is cleared only after they are (or if its channel is gone).
-- A poll of 15 items must fit in Discord's 6000-character embed limit: mind this when raising length limits.
+- Polls are saved at each vote, so they survive restarts. Closed ones are kept without votes, for `/poll clone`. There is at most one open watchlist poll, which works on a copy of the items.
+- Unless `showVotes` is on, nothing public reveals votes before a poll ends, only who voted, in order of first vote. Never list voters item by item: the order would reveal their votes.
+- A member's votes show on their ephemeral ballot, with no confirmation message. The right to vote is checked at each click.
+- Poll results are published once, and the poll is closed only after they are (or if its channel is gone).
+- Updates of a poll's public message are grouped (`refreshPoll`), as Discord limits edits. None may land after the final one, which removes the button.
+- `/poll clone` only offers polls from channels the member can see.
+- Poll messages must fit in Discord's embed limits (4096 characters for the description, 6000 in total): mind this when raising length limits.
 - `EDIT` and `ROLES` are identifiers and never change with the language: only their `name_localizations` do. Renaming a command loses the permissions set by admins.
 - No privileged gateway intents: the bot only uses `Guilds` and `GuildMessages`, not `MessageContent`.
 

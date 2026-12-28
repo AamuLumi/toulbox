@@ -25,6 +25,10 @@ export default {
   pollDescription: 'Start a poll on up to 15 random items from the watchlist',
   pollDuration: ({ max }) => `Poll duration in minutes, from 1 to ${max} (7 days)`,
   pollCloseDescription: 'End the poll that you started and show its results',
+  pollCommandDescription: 'Create and manage polls',
+  pollCreateDescription: 'Create a poll in this channel, with up to 20 items',
+  pollCloneDescription: 'Create a poll from an existing one, open or closed',
+  pollId: 'ID of the poll: start typing its ID or title to get suggestions',
   settingDescription: 'Change the settings of the bot',
   settingLangDescription: 'Change the language of the bot, for the whole server',
   settingLangLanguage: 'New language: FR (French) or EN (English)',
@@ -79,21 +83,62 @@ export default {
   listItem: ({ name, access, member }) => `**${name}**: ${access} (${member})`,
 
   // Polls
-  pollTitle: 'What should we watch?',
-  pollEnd: ({ end }) => `Votes stay hidden until the poll ends: ${end}`,
+  watchlistPollTitle: 'What should we watch?',
+  pollModalTitle: 'New poll',
+  pollModalName: 'Title',
+  pollModalDescription: 'Description (optional)',
+  pollModalItems: 'Items',
+  pollModalItemsHelp: ({ max, length }) =>
+    `One per line, ${max} at most, up to ${length} characters each`,
+  pollModalRoles: 'Roles that can vote (optional)',
+  pollModalRolesHelp: 'Leave empty to let everyone vote',
+  pollModalSettings: 'Settings',
+  pollModalSettingsHelp:
+    'votesDisplayedDuringVote: true/false, duration: minutes (0 = no limit), votes: max per member',
+  pollVotes: ({ max, total }) => {
+    if (max >= total) return 'Vote for as many items as you like.';
+    return `${plural(max, 'vote')} per member.`;
+  },
+  pollHidden: 'Votes stay hidden until the poll ends.',
+  pollEnd: ({ end }) => `End of the poll: ${end}`,
+  pollNoEnd: 'The poll stays open until someone closes it.',
+  pollRoles: 'Who can vote',
+  pollVoters: ({ count }) => `Already voted (${count})`,
+  moreVoters: ({ count }) => `and ${count} more`,
+  pollFooter: ({ id }) => `Poll #${id}`,
   voteButton: 'Vote',
-  ballot: 'Choose as many as you like. Your votes are in blue: click again to remove one.',
-  resultsTitle: 'Poll results',
+  ballot: ({ max, total }) => {
+    if (max >= total) {
+      return 'Choose as many as you like. Your votes are in blue: click again to remove one.';
+    }
+    if (max === 1) {
+      return 'Choose one. Your vote is in blue: click another item to change it, or click again to remove it.';
+    }
+    return `Choose up to ${max}. Your votes are in blue: click again to remove one.`;
+  },
+  resultsTitle: ({ title }) => `Results: ${title}`,
   resultsVoters: ({ count }) => (count ? `${plural(count, 'member')} voted.` : 'Nobody voted.'),
   resultsItem: ({ name, count }) => `${name}: ${plural(count, 'vote')}`,
   pollInProgress:
     'A poll is already in progress. The member who started it, or a member with "Manage Server", can end it with `/watchlist poll-close`.',
-  pollStarted: ({ url }) => `Poll started: ${url}`,
+  pollStarted: ({ id, url }) => `Poll #${id} started: ${url}`,
   pollChannelGone: "The poll's channel no longer exists, so the poll was cancelled.",
   noPoll: 'No poll is in progress.',
   notOwnPoll:
     'Only the member who started this poll, or a member with "Manage Server", can end it early.',
   pollClosed: ({ url }) => `Poll closed: ${url}`,
+  pollNotFound: 'I could not find this poll: pick one from the suggestions.',
+  cannotVote: 'None of your roles allow you to vote in this poll.',
+  emptyTitle: 'The title cannot be empty.',
+  tooFewItems: 'A poll needs at least 2 different items, one per line.',
+  tooManyItems: ({ max, count }) => `A poll can have at most ${max} items, and yours has ${count}.`,
+  itemTooLong: ({ max, start }) => `An item is over ${max} characters: "${start}"`,
+  invalidSetting: ({ setting, maxDuration, maxVotes }) =>
+    `I could not read \`${setting}\` in the settings. Expected format: \`votesDisplayedDuringVote:true duration:10 votes:3\`
+- \`votesDisplayedDuringVote\`: \`true\` to show votes during the poll, or \`false\` (default)
+- \`duration\`: in minutes, from 0 to ${maxDuration}. With 0 (default), the poll stays open until someone closes it
+- \`votes\`: number of votes per member, from 1 (default) to ${maxVotes}`,
+  pollTooLong: 'This poll is too long for a Discord message: shorten its description or its items.',
   pollOver: 'This poll is over.',
 
   // Settings
