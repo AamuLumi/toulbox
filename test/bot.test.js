@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import { MessageType } from 'discord.js';
 import {
   buildCommands,
-  CREATE,
   EDIT,
   EVENT,
+  MESSAGE,
   POLL,
   ROLES,
   SETTING,
@@ -119,7 +119,7 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
 test('command definitions are valid', () => {
   assert.deepEqual(
     buildCommands().map((command) => command.toJSON().name),
-    [CREATE, EDIT, ROLES, WATCHLIST, POLL, EVENT, SETTING],
+    [MESSAGE, EDIT, ROLES, WATCHLIST, POLL, EVENT, SETTING],
   );
 });
 
@@ -144,7 +144,7 @@ test('create sends the message without pings and saves the roles', async () => {
   const store = await Store.open(await tempFile());
   const { channel, command } = setup({ admin: true });
   const text = 'hello\nworld';
-  await handleInteraction(command(CREATE, { text, roles: '<@&5> <@&6>, <@&5>' }), { store });
+  await handleInteraction(command(MESSAGE, { text, roles: '<@&5> <@&6>, <@&5>' }), { store });
   assert.deepEqual(channel.sent, [{ content: text, allowedMentions: { parse: [] } }]);
   assert.deepEqual(store.getRoles('100'), ['5', '6']);
 });
@@ -153,9 +153,9 @@ test('confirmations disappear after 10 seconds, but not errors', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const store = await Store.open(await tempFile());
   const { command, select } = setup({ admin: true });
-  const created = command(CREATE, { text: 'hello' });
+  const created = command(MESSAGE, { text: 'hello' });
   const saved = select('roles:10:100', ['6']);
-  const failed = command(CREATE, { text: 'hello', roles: 'oops' });
+  const failed = command(MESSAGE, { text: 'hello', roles: 'oops' });
   const shown = command(EDIT);
   for (const sent of [created, saved, failed, shown]) await handleInteraction(sent, { store });
   t.mock.timers.tick(9_999);
@@ -170,7 +170,7 @@ test('confirmations disappear after 10 seconds, but not errors', async (t) => {
 test('create works without roles', async () => {
   const store = await Store.open(await tempFile());
   const { channel, command } = setup({ admin: true });
-  await handleInteraction(command(CREATE, { text: 'hello' }), { store });
+  await handleInteraction(command(MESSAGE, { text: 'hello' }), { store });
   assert.equal(channel.sent.length, 1);
   assert.deepEqual(store.getRoles('100'), []);
 });
@@ -179,7 +179,7 @@ test('create publishes nothing if a role is not recognized, and returns the text
   const store = await Store.open(await tempFile());
   const { channel, command } = setup({ admin: true });
   for (const roles of ['@Mods', '<@&5> Mods', '<@&999>']) {
-    const sent = command(CREATE, { text: 'hello', roles });
+    const sent = command(MESSAGE, { text: 'hello', roles });
     await handleInteraction(sent, { store });
     assert.match(sent.replies[0].content, /could not read `roles`/);
     assert.equal(sent.replies[0].files.length, 1);

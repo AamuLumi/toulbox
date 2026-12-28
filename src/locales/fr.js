@@ -8,6 +8,7 @@ export default {
   // Command names and descriptions
   editCommand: EDIT,
   rolesCommand: ROLES,
+  messageDescription: 'Publier des messages au nom du bot',
   createDescription: 'Publier un message modifiable par les rôles de ton choix',
   createText: ({ max }) => `Texte du message, ${max} caractères maximum (Markdown Discord accepté)`,
   createRoles:

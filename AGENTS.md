@@ -31,7 +31,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 ## Layout
 
 - `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes polls, starts the weekly schedule, wires events
-- `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `EVENT`, `SETTING`) and `buildCommands`, their definitions in the current language
+- `src/commands.js`: command names (`MESSAGE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `EVENT`, `SETTING`) and `buildCommands`, their definitions in the current language
 - `src/i18n.js`: `t(key, params)`, the text in the bot's current language, and `setLanguage`
 - `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function, and random answers are arrays
 - `src/settings.js`: `/setting` subcommands
@@ -63,7 +63,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 
 `handleInteraction` defers an ephemeral reply, then picks a function from `commandHandlers`. `/poll` is the exception: a modal must be the first response, so its handler defers by itself when needed.
 
-- `/create text roles? channel?`: publishes the message. `roles` is a string of role mentions, because Discord has no multi-role option.
+- `/message create text roles? channel?`: publishes the message. `roles` is a string of role mentions, because Discord has no multi-role option.
 - **Edit message** (message context menu): shows the current text to copy, since bots cannot fill in a user's input box. It also records a pending edit for that user and message, in memory (`pendingEdits`), with the text's fingerprint and a 30-minute expiry.
 - **Editor roles** (message context menu): shows a role select menu whose `customId` is `roles:<channelId>:<messageId>`. Selecting saves immediately (`saveRoles`).
 
@@ -88,13 +88,13 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 - Edit rights (`canEdit`: "Manage Server" or an editor role) are checked both in **Edit message** and when the reply arrives, since roles can change in between.
 - A reply without a pending edit is an ordinary reply: ignore it silently, unless the bot's mention is written in its text. The mention Discord adds to replies does not count.
 - Never answer mentions from bots, which could loop.
-- `/create`, **Editor roles** and `/setting` are restricted through Discord's default command permissions, which server admins can override. The bot does not check "Manage Server" again for them.
+- `/message`, **Editor roles** and `/setting` are restricted through Discord's default command permissions, which server admins can override. The bot does not check "Manage Server" again for them.
 - Before publishing, the member must be able to send messages in the target channel themselves.
-- `/create` publishes nothing if any part of `roles` is not recognized.
+- `/message create` publishes nothing if any part of `roles` is not recognized.
 - The bot only acts on its own messages.
 - Every send and edit passes `allowedMentions: NO_PINGS`.
 - An edit is refused once if the text changed since that user's **Edit message**. Sending the reply again overwrites.
-- Never lose the user's text: a failed `/create` or poll modal returns it as an attachment, and a reply is deleted only after a successful edit.
+- Never lose the user's text: a failed `/message create` or poll modal returns it as an attachment, and a reply is deleted only after a successful edit.
 - Store writes are queued and atomic (temporary file, then rename). A corrupt file must stop startup, never be overwritten.
 - Only the member who added an item, or "Manage Server", can edit or remove it. Only the member who started a poll, or "Manage Server", can end it early. The other subcommands are open to everyone.
 - Only the event role, or "Manage Server", can change the list of events (`assertCanManage`).

@@ -8,7 +8,7 @@ It also runs [polls](#polls), and manages a community [watchlist](#watchlist) wi
 
 | Action | Where | Who (by default) |
 | --- | --- | --- |
-| Publish a message | `/create text:… roles:… channel:…` (`roles` and `channel` are optional) | "Manage Server" |
+| Publish a message | `/message create text:… roles:… channel:…` (`roles` and `channel` are optional) | "Manage Server" |
 | Edit a message | right-click the message > Apps > **Edit message**, then **reply** to it with the new text | the message's editor roles and "Manage Server" |
 | Change the editor roles | right-click the message > Apps > **Editor roles** | "Manage Server" |
 
@@ -23,7 +23,7 @@ To edit a message:
 
 You must be able to send messages in that channel, and your reply is briefly visible to others. A reply sent without using **Edit message** first is an ordinary reply and changes nothing. Each edit needs its own **Edit message**.
 
-To open `/create`, **Editor roles** or `/setting` to other roles: Server Settings > Integrations > your bot.
+To open `/message`, **Editor roles** or `/setting` to other roles: Server Settings > Integrations > your bot.
 
 ## Polls
 

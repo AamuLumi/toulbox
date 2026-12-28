@@ -10,7 +10,7 @@ import { EVENT_TYPES, MAX_EVENT_DESCRIPTION, MAX_EVENT_NAME, MAX_EVENTS } from '
 import { locales, t } from './i18n.js';
 import { MAX_POLL_MINUTES } from './polls.js';
 
-export const CREATE = 'create';
+export const MESSAGE = 'message';
 export const EDIT = 'Edit message';
 export const ROLES = 'Editor roles';
 export const WATCHLIST = 'watchlist';
@@ -57,22 +57,27 @@ const displayName = (name) =>
 /** Command definitions in the bot's current language. */
 export const buildCommands = () => [
   new SlashCommandBuilder()
-    .setName(CREATE)
-    .setDescription(t('createDescription'))
+    .setName(MESSAGE)
+    .setDescription(t('messageDescription'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addStringOption((option) =>
-      option
-        .setName('text')
-        .setDescription(t('createText', { max: MAX_LENGTH }))
-        .setMaxLength(MAX_LENGTH)
-        .setRequired(true),
-    )
-    .addStringOption((option) => option.setName('roles').setDescription(t('createRoles')))
-    .addChannelOption((option) =>
-      option
-        .setName('channel')
-        .setDescription(t('createChannel'))
-        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+    .addSubcommand((command) =>
+      command
+        .setName('create')
+        .setDescription(t('createDescription'))
+        .addStringOption((option) =>
+          option
+            .setName('text')
+            .setDescription(t('createText', { max: MAX_LENGTH }))
+            .setMaxLength(MAX_LENGTH)
+            .setRequired(true),
+        )
+        .addStringOption((option) => option.setName('roles').setDescription(t('createRoles')))
+        .addChannelOption((option) =>
+          option
+            .setName('channel')
+            .setDescription(t('createChannel'))
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        ),
     ),
 
   // Visible to everyone: the bot checks edit rights itself, message by message.

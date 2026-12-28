@@ -6,7 +6,7 @@ import {
   MessageType,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, EVENT, MAX_LENGTH, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
+import { EDIT, EVENT, MAX_LENGTH, MESSAGE, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
 import { handleEvent } from './events.js';
 import { t } from './i18n.js';
 import { answerMention } from './mentions.js';
@@ -251,7 +251,8 @@ async function notify(message, content) {
 // --- Dispatch ---------------------------------------------------------------
 
 const commandHandlers = {
-  [CREATE]: (interaction, { store }) => create(interaction, store),
+  // "create" is the only subcommand.
+  [MESSAGE]: (interaction, { store }) => create(interaction, store),
   [EDIT]: (interaction, { store }) => showText(interaction, store),
   [ROLES]: (interaction, { store }) => chooseRoles(interaction, store),
   [WATCHLIST]: handleWatchlist,

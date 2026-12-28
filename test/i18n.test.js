@@ -88,7 +88,7 @@ test('/setting lang changes the language, updates the commands and persists', as
   assert.match(await list(), /La watchlist est vide/);
   assert.equal(registered[0].guildId, '1');
   assert.equal(
-    registered[0].commands[0].toJSON().description,
+    registered[0].commands[0].toJSON().options[0].description,
     'Publier un message modifiable par les rôles de ton choix',
   );
 
