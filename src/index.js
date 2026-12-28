@@ -1,6 +1,6 @@
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { commands } from './commands.js';
-import { handleInteraction } from './handlers.js';
+import { handleInteraction, handleMessage } from './handlers.js';
 import { Store } from './store.js';
 
 const { DISCORD_TOKEN, GUILD_ID, DATA_FILE = 'data/messages.json' } = process.env;
@@ -10,7 +10,9 @@ if (!DISCORD_TOKEN || !GUILD_ID) {
 }
 
 const store = await Store.open(DATA_FILE);
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
+});
 
 client.once(Events.ClientReady, async () => {
   try {
@@ -23,6 +25,7 @@ client.once(Events.ClientReady, async () => {
 });
 
 client.on(Events.InteractionCreate, (interaction) => handleInteraction(interaction, store));
+client.on(Events.MessageCreate, (message) => handleMessage(message, store));
 client.on(Events.Error, console.error);
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

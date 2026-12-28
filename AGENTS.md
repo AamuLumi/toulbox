@@ -26,34 +26,36 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 ## Layout
 
 - `src/index.js`: entry point; checks the environment, opens the store, registers commands, wires events
-- `src/commands.js`: command definitions and their names (`CREATE`, `EDIT`, `PREPARE_EDIT`, `ROLES`)
-- `src/handlers.js`: all interaction logic: commands, role menu, permissions, errors
+- `src/commands.js`: command definitions and their names (`CREATE`, `EDIT`, `ROLES`)
+- `src/handlers.js`: all interaction logic: commands, role menu, edits by reply, permissions, errors
 - `src/store.js`: `Store`, a JSON file mapping message ID to an array of editor role IDs
-- `test/bot.test.js`: tests driving `handleInteraction` with fake interactions and a real temporary store
+- `test/bot.test.js`: tests driving `handleInteraction` and `handleMessage` with fake objects and a real temporary store
 
 ## How it works
 
 `handleInteraction` defers an ephemeral reply, then picks a function from `commandHandlers`. There are no modals.
 
 - `/create text roles? channel?`: publishes the message. `roles` is a string of role mentions, because Discord has no multi-role option.
-- **Edit message** (message context menu): replies with an `/edit` command to copy, containing the current text. Bots cannot fill in a user's input box. If the text is too long or contains a code fence, it is attached as a file instead.
-- `/edit message text`: `message` is a reference, `<channelId>-<messageId>-<fingerprint>`, produced by **Edit message**.
+- **Edit message** (message context menu): shows the current text to copy, since bots cannot fill in a user's input box. It also records a pending edit for that user and message, in memory (`pendingEdits`), with the text's fingerprint and a 30-minute expiry.
 - **Editor roles** (message context menu): shows a role select menu whose `customId` is `roles:<channelId>:<messageId>`. Selecting saves immediately (`saveRoles`).
+
+Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. Discord only gives the bot the content of messages that mention it, so the reply's mention must be on.
 
 Message content lives only in Discord. The store holds only the editor roles.
 
 ## Invariants to preserve
 
-- Edit rights (`canEdit`: "Manage Server" or an editor role) are checked both in **Edit message** and in `/edit`, since roles can change in between and the `/edit` reference is user input.
+- Edit rights (`canEdit`: "Manage Server" or an editor role) are checked both in **Edit message** and when the reply arrives, since roles can change in between.
+- A reply without a pending edit is an ordinary reply: ignore it silently.
 - `/create` and **Editor roles** are restricted through Discord's default command permissions, which server admins can override. The bot does not check "Manage Server" again for them.
 - Before publishing, the member must be able to send messages in the target channel themselves.
 - `/create` publishes nothing if any part of `roles` is not recognized.
 - The bot only acts on its own messages.
 - Every send and edit passes `allowedMentions: NO_PINGS`.
-- An edit is refused if the message's fingerprint no longer matches the reference.
-- When `/create` or `/edit` fails, the text is returned to the user as an attachment.
+- An edit is refused once if the text changed since that user's **Edit message**. Sending the reply again overwrites.
+- Never lose the user's text: a failed `/create` returns it as an attachment, and a reply is deleted only after a successful edit.
 - Store writes are queued and atomic (temporary file, then rename). A corrupt file must stop startup, never be overwritten.
-- No privileged gateway intents: the bot only uses `Guilds`.
+- No privileged gateway intents: the bot only uses `Guilds` and `GuildMessages`, not `MessageContent`.
 
 ## Conventions
 

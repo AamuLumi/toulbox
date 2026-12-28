@@ -3,13 +3,15 @@ import {
   ActionRowBuilder,
   AttachmentBuilder,
   MessageFlags,
+  MessageType,
   PermissionFlagsBits,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, MAX_LENGTH, PREPARE_EDIT, ROLES } from './commands.js';
+import { CREATE, EDIT, MAX_LENGTH, ROLES } from './commands.js';
 
 const MAX_ROLES = 25; // Discord's limit for a select menu
-const CONFIRMATION_MS = 10_000; // how long an edit confirmation stays visible
+const NOTICE_MS = 10_000; // how long a public notice stays visible
+const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
 const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
 
 /** Error whose text is meant for the user. */
@@ -21,6 +23,12 @@ const DISCORD_ERRORS = {
   50001: "I don't have access to this channel.",
   50013: "I'm missing permissions in this channel.",
 };
+
+const GENERIC_ERROR = 'Something went wrong, check the bot logs.';
+
+/** Returns undefined for unexpected errors. */
+const describeError = (error) =>
+  error instanceof UserError ? error.message : DISCORD_ERRORS[error.code];
 
 const fingerprint = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
@@ -73,27 +81,12 @@ function readRoles(interaction) {
   return ids;
 }
 
-// The fingerprint of the text being edited lets us detect a concurrent edit.
-const formatReference = (message) =>
-  `${message.channelId}-${message.id}-${fingerprint(message.content)}`;
-
-function readReference(interaction) {
-  const input = interaction.options.getString('message').trim();
-  const match = /^(\d+)-(\d+)-([0-9a-f]{16})$/.exec(input);
-  if (!match) {
-    throw new UserError(
-      `Invalid message reference: right-click the message > Apps > **${PREPARE_EDIT}** to get it.`,
-    );
-  }
-  return match.slice(1);
-}
-
 const formatRoles = (ids) =>
   ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : 'none (only members with "Manage Server")';
 
-const log = (interaction, action, messageId) =>
+const log = (user, action, messageId) =>
   console.log(
-    `${new Date().toISOString()} ${action} message=${messageId} by=${interaction.user.tag} (${interaction.user.id})`,
+    `${new Date().toISOString()} ${action} message=${messageId} by=${user.tag} (${user.id})`,
   );
 
 // --- Commands ---------------------------------------------------------------
@@ -115,22 +108,30 @@ async function create(interaction, store) {
   }
 
   const message = await channel.send({ content: text, allowedMentions: NO_PINGS });
-  log(interaction, 'create', message.id);
+  log(interaction.user, 'create', message.id);
   await store.setRoles(message.id, roles);
   await interaction.editReply(
     `Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`,
   );
 }
 
-/** Bots cannot fill in the user's input box, so we give them a command to copy. */
-async function prepareEdit(interaction, store) {
+// Edits started with "Edit message" and not sent yet. Without one, a reply is just a reply.
+const pendingEdits = new Map();
+const editKey = (user, messageId) => `${user.id}:${messageId}`;
+
+/** Bots cannot fill in the user's input box, so we give them the raw text to copy. */
+async function showText(interaction, store) {
   const message = interaction.targetMessage;
   assertOwnMessage(message, interaction.client);
   assertCanEdit(interaction, store, message.id);
+  pendingEdits.set(editKey(interaction.user, message.id), {
+    before: fingerprint(message.content),
+    expiresAt: Date.now() + EDIT_WINDOW_MS,
+  });
 
-  const reference = formatReference(message);
-  const command = `/${EDIT} message:${reference} text:${message.content}`;
-  const content = `Copy this command, paste it in the message box, then change the text:\n\`\`\`\n${command}\n\`\`\``;
+  const intro =
+    'Within 30 minutes, **reply** to the message with its new text, keeping the mention on. Your reply will replace the message, then be deleted. Current text:';
+  const content = `${intro}\n\`\`\`\n${message.content}\n\`\`\``;
   if (content.length <= MAX_LENGTH && !message.content.includes('```')) {
     await interaction.editReply(content);
     return;
@@ -138,26 +139,9 @@ async function prepareEdit(interaction, store) {
 
   // Too long for one message, or the text would close the code block early.
   await interaction.editReply({
-    content: `This text can't be shown as a ready-made command. Type \`/${EDIT}\`, then fill in:\n- \`message\`: \`${reference}\`\n- \`text\`: the attached text, with your changes`,
+    content: intro,
     files: [new AttachmentBuilder(Buffer.from(message.content), { name: 'current-text.txt' })],
   });
-}
-
-async function edit(interaction, store) {
-  const [channelId, messageId, before] = readReference(interaction);
-  assertCanEdit(interaction, store, messageId);
-  const text = readText(interaction);
-  const message = await fetchMessage(interaction, channelId, messageId);
-  if (fingerprint(message.content) !== before) {
-    throw new UserError(
-      `This message has changed since you got this command. Use **${PREPARE_EDIT}** again to start from the latest version.`,
-    );
-  }
-  await message.edit({ content: text, allowedMentions: NO_PINGS });
-  log(interaction, 'edit', messageId);
-  await interaction.editReply(`Message edited: ${message.url}`);
-  // Deleting fails if the user already dismissed the confirmation, which is fine.
-  setTimeout(() => interaction.deleteReply().catch(() => {}), CONFIRMATION_MS).unref();
 }
 
 async function chooseRoles(interaction, store) {
@@ -185,19 +169,97 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
   const roles = [...interaction.values];
   const message = await fetchMessage(interaction, channelId, messageId);
   await store.setRoles(messageId, roles);
-  log(interaction, `roles=[${roles}]`, messageId);
+  log(interaction.user, `roles=[${roles}]`, messageId);
   await interaction.editReply({
     content: `Editor roles for ${message.url}: ${formatRoles(roles)}`,
     components: [],
   });
 }
 
+// --- Edit by reply ----------------------------------------------------------
+
+/** Replaces a message with the text of a reply to it, if the author used "Edit message" first. */
+export async function handleMessage(reply, store) {
+  if (reply.type !== MessageType.Reply || !reply.member) return;
+  const key = editKey(reply.author, reply.reference.messageId);
+  const pending = pendingEdits.get(key);
+  if (!pending) return;
+
+  try {
+    await applyEdit(reply, store, pending);
+    pendingEdits.delete(key);
+  } catch (error) {
+    // The reply is left in place, so the text is not lost.
+    const known = describeError(error);
+    if (!known) console.error(error);
+    await notify(reply, known ?? GENERIC_ERROR);
+    return;
+  }
+
+  try {
+    await reply.delete();
+  } catch (error) {
+    if (error.code === 10008) return; // already deleted
+    console.error(error);
+    await notify(
+      reply,
+      'Message edited, but I could not delete your reply: I need the "Manage Messages" permission.',
+    );
+  }
+}
+
+async function applyEdit(reply, store, pending) {
+  const messageId = reply.reference.messageId;
+  if (Date.now() > pending.expiresAt) {
+    pendingEdits.delete(editKey(reply.author, messageId));
+    throw new UserError(`Message not edited: too much time has passed, use **${EDIT}** again.`);
+  }
+  if (!canEdit(reply.member, store.getRoles(messageId))) {
+    throw new UserError('None of your roles allow you to edit this message.');
+  }
+  // Discord hides the content of messages that don't mention the bot.
+  if (!reply.mentions.users.has(reply.client.user.id)) {
+    throw new UserError(
+      'Message not edited: I can only read your reply if its mention is on (the @ button).',
+    );
+  }
+  // The reply gets deleted, so its files would be lost.
+  if (reply.attachments.size || reply.stickers.size) {
+    throw new UserError('Message not edited: I can only use text, not files or stickers.');
+  }
+  if (!reply.content.trim()) throw new UserError('The message cannot be empty.');
+  if (reply.content.length > MAX_LENGTH) {
+    throw new UserError(`Message not edited: the text is over ${MAX_LENGTH} characters.`);
+  }
+
+  const target = await reply.channel.messages.fetch({ message: messageId, force: true });
+  const current = fingerprint(target.content);
+  if (pending.before !== current) {
+    pending.before = current; // now warned, so sending again overwrites
+    throw new UserError(
+      `Message not edited: it has changed since you used **${EDIT}**. Use it again to get the latest version, or send your reply again to overwrite it.`,
+    );
+  }
+
+  await target.edit({ content: reply.content, allowedMentions: NO_PINGS });
+  log(reply.author, 'edit', messageId);
+}
+
+/** Only interactions can get ephemeral replies, so this notice is public but temporary. */
+async function notify(message, content) {
+  try {
+    const notice = await message.reply({ content, allowedMentions: NO_PINGS });
+    setTimeout(() => notice.delete().catch(() => {}), NOTICE_MS).unref();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 // --- Dispatch ---------------------------------------------------------------
 
 const commandHandlers = {
   [CREATE]: create,
-  [EDIT]: edit,
-  [PREPARE_EDIT]: prepareEdit,
+  [EDIT]: showText,
   [ROLES]: chooseRoles,
 };
 
@@ -219,9 +281,9 @@ export async function handleInteraction(interaction, store) {
 }
 
 async function reportError(interaction, error) {
-  const known = error instanceof UserError ? error.message : DISCORD_ERRORS[error.code];
+  const known = describeError(error);
   if (!known) console.error(error);
-  const reply = { content: known ?? 'Something went wrong, check the bot logs.' };
+  const reply = { content: known ?? GENERIC_ERROR };
 
   // The submitted text is returned as an attachment so nobody ever loses their work.
   const text = interaction.isChatInputCommand() ? interaction.options.getString('text') : null;

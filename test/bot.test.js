@@ -3,11 +3,15 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { commands, CREATE, EDIT, PREPARE_EDIT, ROLES } from '../src/commands.js';
-import { handleInteraction } from '../src/handlers.js';
+import { MessageType } from 'discord.js';
+import { commands, CREATE, EDIT, ROLES } from '../src/commands.js';
+import { handleInteraction, handleMessage } from '../src/handlers.js';
 import { Store } from '../src/store.js';
 
 const tempFile = async () => join(await mkdtemp(join(tmpdir(), 'bot-')), 'data', 'messages.json');
+
+// The bot remembers each user's pending edits, so each setup gets its own user.
+let lastUserId = 0;
 
 function setup({ roles = [], admin = false, author = 'bot', content = 'before' } = {}) {
   const message = {
@@ -35,7 +39,7 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
   };
   const base = {
     client: { user: { id: 'bot' } },
-    user: { id: '1', tag: 'alice' },
+    user: { id: String(++lastUserId), tag: 'alice' },
     member: {
       permissions: { has: () => admin },
       roles: { cache: new Map(roles.map((id) => [id, {}])) },
@@ -54,7 +58,6 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
     replied: false,
     async deferReply() { this.deferred = true; },
     async reply(payload) { this.replies.push(payload); },
-    async deleteReply() { this.deleted = true; },
     async editReply(payload) { this.replies.push(payload); },
     async deferUpdate() { this.deferred = true; },
     ...extra,
@@ -76,21 +79,34 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'before' }
       isCommand: () => false,
       isChatInputCommand: () => false,
     });
-  return { message, channel, command, select };
-}
-
-/** Runs "Edit message" and returns the reference it gives. */
-async function getReference(command, store) {
-  const prepare = command(PREPARE_EDIT);
-  await handleInteraction(prepare, store);
-  const [reply] = prepare.replies;
-  return (reply.content ?? reply).match(/\d+-\d+-[0-9a-f]{16}/)[0];
+  const reply = (text, extra) => ({
+    type: MessageType.Reply,
+    client: base.client,
+    author: { ...base.user, bot: false },
+    member: base.member,
+    mentions: { users: new Map([['bot', {}]]) },
+    reference: { messageId: '100' },
+    channel,
+    content: text,
+    attachments: new Map(),
+    stickers: new Map(),
+    notices: [],
+    deleted: false,
+    async delete() { this.deleted = true; },
+    async reply(payload) {
+      const notice = { ...payload, deleted: false, async delete() { this.deleted = true; } };
+      this.notices.push(notice);
+      return notice;
+    },
+    ...extra,
+  });
+  return { message, channel, command, select, reply };
 }
 
 test('command definitions are valid', () => {
   assert.deepEqual(
     commands.map((command) => command.toJSON().name),
-    [CREATE, EDIT, PREPARE_EDIT, ROLES],
+    [CREATE, EDIT, ROLES],
   );
 });
 
@@ -140,92 +156,154 @@ test('create publishes nothing if a role is not recognized, and returns the text
   assert.equal(channel.sent.length, 0);
 });
 
-test('"Edit message" gives a command containing the current text', async () => {
+test('"Edit message" gives the current text to copy', async () => {
   const store = await Store.open(await tempFile());
   const { command } = setup({ admin: true, content: 'line 1\nline 2' });
-  const prepare = command(PREPARE_EDIT);
-  await handleInteraction(prepare, store);
-  assert.match(
-    prepare.replies[0],
-    /```\n\/edit message:10-100-[0-9a-f]{16} text:line 1\nline 2\n```$/,
-  );
+  const show = command(EDIT);
+  await handleInteraction(show, store);
+  assert.match(show.replies[0], /```\nline 1\nline 2\n```$/);
 });
 
 test('"Edit message" attaches text that does not fit in a code block', async () => {
   const store = await Store.open(await tempFile());
   for (const content of ['x'.repeat(2000), '```js\ncode\n```']) {
     const { command } = setup({ admin: true, content });
-    const prepare = command(PREPARE_EDIT);
-    await handleInteraction(prepare, store);
-    assert.equal(prepare.replies[0].files[0].attachment.toString(), content);
-    assert.match(prepare.replies[0].content, /10-100-[0-9a-f]{16}/);
+    const show = command(EDIT);
+    await handleInteraction(show, store);
+    assert.equal(show.replies[0].files[0].attachment.toString(), content);
   }
 });
 
-test('an allowed role can edit', async () => {
+test('a reply from an allowed role replaces the message and is deleted', async () => {
   const store = await Store.open(await tempFile());
   await store.setRoles('100', ['5']);
-  const { message, command } = setup({ roles: ['5'] });
-  const reference = await getReference(command, store);
-  await handleInteraction(command(EDIT, { message: reference, text: 'after' }), store);
-  assert.equal(message.content, 'after');
-  assert.deepEqual(message.lastEdit.allowedMentions, { parse: [] });
-});
-
-test('the edit confirmation is deleted after 10 seconds, but errors stay', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const store = await Store.open(await tempFile());
-  const { command } = setup({ admin: true });
-  const reference = await getReference(command, store);
-  const edited = command(EDIT, { message: reference, text: 'after' });
-  await handleInteraction(edited, store);
-  const refused = command(EDIT, { message: reference, text: 'again' });
-  await handleInteraction(refused, store);
-  t.mock.timers.tick(9_999);
-  assert.equal(edited.deleted, undefined);
-  t.mock.timers.tick(1);
-  assert.equal(edited.deleted, true);
-  assert.equal(refused.deleted, undefined);
+  const { message, command, reply } = setup({ roles: ['5'] });
+  await handleInteraction(command(EDIT), store);
+  const sent = reply('line 1\nline 2');
+  await handleMessage(sent, store);
+  assert.deepEqual(message.lastEdit, {
+    content: 'line 1\nline 2',
+    allowedMentions: { parse: [] },
+  });
+  assert.equal(sent.deleted, true);
+  assert.equal(sent.notices.length, 0);
 });
 
 test('a member without an allowed role is refused', async () => {
   const store = await Store.open(await tempFile());
   await store.setRoles('100', ['5']);
-  const { message, command } = setup({ roles: ['6'] });
-  const reference = '10-100-0123456789abcdef';
-  for (const sent of [command(PREPARE_EDIT), command(EDIT, { message: reference, text: 'after' })]) {
-    await handleInteraction(sent, store);
-    assert.match(sent.replies[0].content, /None of your roles/);
+  const { message, command, reply } = setup({ roles: ['6'] });
+  const show = command(EDIT);
+  await handleInteraction(show, store);
+  assert.match(show.replies[0].content, /None of your roles/);
+  const sent = reply('after');
+  await handleMessage(sent, store);
+  assert.equal(message.content, 'before');
+  assert.equal(sent.deleted, false);
+  assert.equal(sent.notices.length, 0);
+});
+
+test('a role removed after "Edit message" blocks the edit', async () => {
+  const store = await Store.open(await tempFile());
+  await store.setRoles('100', ['5']);
+  const { message, command, reply } = setup({ roles: ['5'] });
+  await handleInteraction(command(EDIT), store);
+  await store.setRoles('100', []);
+  const sent = reply('after');
+  await handleMessage(sent, store);
+  assert.equal(message.content, 'before');
+  assert.equal(sent.deleted, false);
+  assert.match(sent.notices[0].content, /None of your roles/);
+});
+
+test('a reply without "Edit message" first is ignored, including after an edit', async () => {
+  const store = await Store.open(await tempFile());
+  const { message, command, reply } = setup({ admin: true });
+  const assertIgnored = async (sent) => {
+    const { content } = message;
+    await handleMessage(sent, store);
+    assert.equal(message.content, content);
+    assert.equal(sent.deleted, false);
+    assert.equal(sent.notices.length, 0);
+  };
+  await assertIgnored(reply('thanks'));
+  await handleInteraction(command(EDIT), store);
+  await assertIgnored(reply('hello', { type: MessageType.Default, reference: null }));
+  await assertIgnored(reply('hello', { reference: { messageId: '101' } }));
+  await handleMessage(reply('after'), store);
+  assert.equal(message.content, 'after');
+  await assertIgnored(reply('thanks'));
+});
+
+test('a pending edit expires after 30 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const store = await Store.open(await tempFile());
+  const { message, command, reply } = setup({ admin: true });
+  await handleInteraction(command(EDIT), store);
+  t.mock.timers.tick(30 * 60_000 + 1);
+  const sent = reply('after');
+  await handleMessage(sent, store);
+  assert.equal(message.content, 'before');
+  assert.match(sent.notices[0].content, /too much time/);
+});
+
+test('an unusable reply is kept, with a notice deleted after 10 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const store = await Store.open(await tempFile());
+  const { message, command, reply } = setup({ admin: true });
+  await handleInteraction(command(EDIT), store);
+  for (const sent of [
+    reply('', { mentions: { users: new Map() } }),
+    reply('after', { attachments: new Map([['1', {}]]) }),
+    reply('x'.repeat(2001)),
+    reply(''),
+  ]) {
+    await handleMessage(sent, store);
+    assert.equal(sent.deleted, false);
+    assert.equal(sent.notices.length, 1);
+    t.mock.timers.tick(9_999);
+    assert.equal(sent.notices[0].deleted, false);
+    t.mock.timers.tick(1);
+    assert.equal(sent.notices[0].deleted, true);
   }
-  assert.equal(message.content, 'before');
+  // The pending edit survives, so a corrected reply works.
+  await handleMessage(reply('after'), store);
+  assert.equal(message.content, 'after');
 });
 
-test('an invalid reference is refused and returns the text', async () => {
+test('a missing permission to delete the reply is reported', async (t) => {
+  t.mock.method(console, 'error', () => {});
   const store = await Store.open(await tempFile());
-  const { message, command } = setup({ admin: true });
-  const sent = command(EDIT, { message: '100', text: 'after' });
-  await handleInteraction(sent, store);
-  assert.match(sent.replies[0].content, /Invalid message reference/);
-  assert.equal(sent.replies[0].files.length, 1);
-  assert.equal(message.content, 'before');
+  const { message, command, reply } = setup({ admin: true });
+  await handleInteraction(command(EDIT), store);
+  const sent = reply('after', {
+    async delete() {
+      throw Object.assign(new Error('Missing Permissions'), { code: 50013 });
+    },
+  });
+  await handleMessage(sent, store);
+  assert.equal(message.content, 'after');
+  assert.match(sent.notices[0].content, /Manage Messages/);
 });
 
-test('a concurrent edit is not overwritten', async () => {
+test('a concurrent edit is not overwritten without warning', async () => {
   const store = await Store.open(await tempFile());
-  const { message, command } = setup({ admin: true });
-  const reference = await getReference(command, store);
+  const { message, command, reply } = setup({ admin: true });
+  await handleInteraction(command(EDIT), store);
   message.content = "Bob's version";
-  const sent = command(EDIT, { message: reference, text: "Alice's version" });
-  await handleInteraction(sent, store);
+  const sent = reply("Alice's version");
+  await handleMessage(sent, store);
   assert.equal(message.content, "Bob's version");
-  assert.match(sent.replies[0].content, /has changed since/);
-  assert.equal(sent.replies[0].files.length, 1);
+  assert.match(sent.notices[0].content, /has changed since/);
+  assert.equal(sent.deleted, false);
+  await handleMessage(reply("Alice's version"), store);
+  assert.equal(message.content, "Alice's version");
 });
 
 test("another author's message is refused, even for an admin", async () => {
   const store = await Store.open(await tempFile());
   const { command } = setup({ admin: true, author: 'bob' });
-  for (const name of [PREPARE_EDIT, ROLES]) {
+  for (const name of [EDIT, ROLES]) {
     const sent = command(name);
     await handleInteraction(sent, store);
     assert.match(sent.replies[0].content, /my own messages/);
