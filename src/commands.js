@@ -6,23 +6,23 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 
-export const PUBLISH = 'publier';
-export const EDIT = 'Modifier le message';
-export const ROLES = 'Rôles éditeurs';
+export const PUBLISH = 'publish';
+export const EDIT = 'Edit message';
+export const ROLES = 'Editor roles';
 
 export const commands = [
   new SlashCommandBuilder()
     .setName(PUBLISH)
-    .setDescription('Publie un message éditable par les rôles de ton choix')
+    .setDescription('Publish a message editable by the roles you choose')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addChannelOption((option) =>
       option
-        .setName('salon')
-        .setDescription('Salon de destination (par défaut : le salon actuel)')
+        .setName('channel')
+        .setDescription('Destination channel (default: the current channel)')
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
     ),
 
-  // Visible par tout le monde : le droit d'éditer est vérifié par le bot, message par message.
+  // Visible to everyone: the bot checks edit rights itself, message by message.
   new ContextMenuCommandBuilder().setName(EDIT).setType(ApplicationCommandType.Message),
 
   new ContextMenuCommandBuilder()

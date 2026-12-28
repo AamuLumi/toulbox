@@ -1,57 +1,57 @@
-# Bot de messages éditables par rôle
+# Role-editable message bot
 
-Le bot publie des messages en son nom. Pour chaque message, tu choisis les rôles qui peuvent le modifier.
+The bot publishes messages under its own name. For each message, you choose which roles can edit it.
 
-## Utilisation
+## Usage
 
-| Action | Où | Qui (par défaut) |
+| Action | Where | Who (by default) |
 | --- | --- | --- |
-| Publier un message | `/publier` (option `salon`) | « Gérer le serveur » |
-| Modifier un message | clic droit sur le message > Applications > **Modifier le message** | rôles éditeurs du message et « Gérer le serveur » |
-| Changer les rôles éditeurs | clic droit sur le message > Applications > **Rôles éditeurs** | « Gérer le serveur » |
+| Publish a message | `/publish` (`channel` option) | "Manage Server" |
+| Edit a message | right-click the message > Apps > **Edit message** | the message's editor roles and "Manage Server" |
+| Change the editor roles | right-click the message > Apps > **Editor roles** | "Manage Server" |
 
-Sur mobile, un appui long remplace le clic droit.
+On mobile, long-press instead of right-clicking.
 
-Pour ouvrir `/publier` ou **Rôles éditeurs** à d'autres rôles : Paramètres du serveur > Intégrations > ton bot.
+To open `/publish` or **Editor roles** to other roles: Server Settings > Integrations > your bot.
 
-## Créer le bot sur Discord
+## Create the bot on Discord
 
-1. Sur <https://discord.com/developers/applications>, crée une application.
-2. Dans **Bot**, génère le token. Aucun « Privileged Gateway Intent » n'est nécessaire.
-3. Invite le bot en remplaçant `APPLICATION_ID` :
+1. On <https://discord.com/developers/applications>, create an application.
+2. Under **Bot**, generate the token. No "Privileged Gateway Intent" is needed.
+3. Invite the bot, replacing `APPLICATION_ID`:
 
    ```
    https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=68608
    ```
 
-   Permissions demandées : voir les salons, envoyer des messages, lire l'historique.
-   Pour publier dans des fils, ajoute « Envoyer des messages dans les fils ».
+   Requested permissions: view channels, send messages, read message history.
+   To publish in threads, add "Send Messages in Threads".
 
-## Lancer
+## Run
 
 ```sh
-cp .env.example .env   # puis remplis DISCORD_TOKEN et GUILD_ID
+cp .env.example .env   # then fill in DISCORD_TOKEN and GUILD_ID
 ```
 
-Avec Docker :
+With Docker:
 
 ```sh
 docker compose up -d --build
 docker compose logs -f
 ```
 
-Sans Docker (Node.js 22 ou plus) :
+Without Docker (Node.js 22 or later):
 
 ```sh
 npm install
 npm start
 ```
 
-Exemple de service systemd, `/etc/systemd/system/discord-message-bot.service` (adapte l'utilisateur et les chemins) :
+Example systemd service, `/etc/systemd/system/discord-message-bot.service` (adjust the user and paths):
 
 ```ini
 [Unit]
-Description=Bot Discord de messages éditables
+Description=Discord bot for role-editable messages
 After=network-online.target
 Wants=network-online.target
 
@@ -66,16 +66,16 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-Le bot ouvre une connexion sortante vers Discord : aucun port à exposer.
+The bot opens an outgoing connection to Discord: there is no port to expose.
 
-## Bon à savoir
+## Good to know
 
-- Le bot ne peut modifier que ses propres messages, c'est une limite de Discord.
-- Un message fait 2000 caractères au maximum.
-- Les mentions s'affichent mais ne notifient personne (`NO_PINGS` dans `src/handlers.js`).
-- Si deux personnes éditent en même temps, la seconde est prévenue et récupère son texte en pièce jointe.
-- Les rôles sont stockés dans `data/messages.json`, à sauvegarder. S'il est perdu, les messages restent gérables avec **Rôles éditeurs**.
-- Chaque publication, édition et changement de rôles est écrit dans les logs avec son auteur.
+- The bot can only edit its own messages; this is a Discord limitation.
+- A message can be at most 2000 characters long.
+- Mentions are displayed but notify nobody (`NO_PINGS` in `src/handlers.js`).
+- If two people edit at the same time, the second one is warned and gets their text back as an attachment.
+- Roles are stored in `data/messages.json`, which you should back up. If it is lost, messages can still be managed with **Editor roles**.
+- Every publish, edit and role change is written to the logs with its author.
 
 ## Tests
 

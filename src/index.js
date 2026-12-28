@@ -5,7 +5,7 @@ import { Store } from './store.js';
 
 const { DISCORD_TOKEN, GUILD_ID, DATA_FILE = 'data/messages.json' } = process.env;
 if (!DISCORD_TOKEN || !GUILD_ID) {
-  console.error('DISCORD_TOKEN et GUILD_ID sont requis (voir .env.example).');
+  console.error('DISCORD_TOKEN and GUILD_ID are required (see .env.example).');
   process.exit(1);
 }
 
@@ -15,9 +15,9 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.once(Events.ClientReady, async () => {
   try {
     await client.application.commands.set(commands, GUILD_ID);
-    console.log(`Connecté en tant que ${client.user.tag}, commandes enregistrées.`);
+    console.log(`Logged in as ${client.user.tag}, commands registered.`);
   } catch (error) {
-    console.error("Enregistrement des commandes impossible : GUILD_ID est-il bon, le bot est-il invité ?", error);
+    console.error('Could not register commands: is GUILD_ID correct, and has the bot been invited?', error);
     process.exit(1);
   }
 });

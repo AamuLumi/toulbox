@@ -1,7 +1,7 @@
 {
   "name": "toulbox",
   "version": "1.0.0",
-  "description": "Des trucs sur un bot Discord",
+  "description": "Discord bot for messages editable by role",
   "private": true,
   "type": "module",
   "main": "src/index.js",

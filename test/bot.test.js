@@ -9,7 +9,7 @@ import { Store } from '../src/store.js';
 
 const tempFile = async () => join(await mkdtemp(join(tmpdir(), 'bot-')), 'data', 'messages.json');
 
-function setup({ roles = [], admin = false, author = 'bot', content = 'avant' } = {}) {
+function setup({ roles = [], admin = false, author = 'bot', content = 'before' } = {}) {
   const message = {
     id: '100',
     channelId: '10',
@@ -66,107 +66,107 @@ function setup({ roles = [], admin = false, author = 'bot', content = 'avant' } 
       isModalSubmit: () => false,
       isCommand: () => true,
     });
-  const submit = (customId, { contenu, selected } = {}) =>
+  const submit = (customId, { content, selected } = {}) =>
     make({
       customId,
       isModalSubmit: () => true,
       isCommand: () => false,
       fields: {
-        fields: new Map(contenu === undefined ? [] : [['contenu', {}]]),
-        getTextInputValue: () => contenu,
+        fields: new Map(content === undefined ? [] : [['content', {}]]),
+        getTextInputValue: () => content,
         getSelectedRoles: () => (selected ? new Map(selected.map((id) => [id, {}])) : null),
       },
     });
   return { message, channel, command, submit };
 }
 
-test('le store persiste, y compris avec des écritures simultanées', async () => {
+test('the store persists, even with concurrent writes', async () => {
   const file = await tempFile();
   const store = await Store.open(file);
   await Promise.all(Array.from({ length: 20 }, (_, i) => store.setRoles(String(i), [`r${i}`])));
   const reopened = await Store.open(file);
   assert.deepEqual(reopened.getRoles('19'), ['r19']);
-  assert.deepEqual(reopened.getRoles('inconnu'), []);
+  assert.deepEqual(reopened.getRoles('unknown'), []);
 });
 
-test('un fichier corrompu bloque le démarrage sans être écrasé', async () => {
+test('a corrupt file blocks startup without being overwritten', async () => {
   const file = await tempFile();
   await Store.open(file);
-  await writeFile(file, '{oups');
+  await writeFile(file, '{oops');
   await assert.rejects(Store.open(file), SyntaxError);
-  assert.equal(await readFile(file, 'utf8'), '{oups');
+  assert.equal(await readFile(file, 'utf8'), '{oops');
 });
 
-test('publier envoie le message sans ping et enregistre les rôles', async () => {
+test('publishing sends the message without pings and saves the roles', async () => {
   const store = await Store.open(await tempFile());
   const { channel, command, submit } = setup({ admin: true });
   const open = command(PUBLISH);
   await handleInteraction(open, store);
-  await handleInteraction(submit(open.modal.custom_id, { contenu: 'salut', selected: ['5'] }), store);
-  assert.deepEqual(channel.sent, [{ content: 'salut', allowedMentions: { parse: [] } }]);
+  await handleInteraction(submit(open.modal.custom_id, { content: 'hello', selected: ['5'] }), store);
+  assert.deepEqual(channel.sent, [{ content: 'hello', allowedMentions: { parse: [] } }]);
   assert.deepEqual(store.getRoles('100'), ['5']);
 });
 
-test('un rôle autorisé peut éditer', async () => {
+test('an allowed role can edit', async () => {
   const store = await Store.open(await tempFile());
   await store.setRoles('100', ['5']);
   const { message, command, submit } = setup({ roles: ['5'] });
   const open = command(EDIT);
   await handleInteraction(open, store);
-  await handleInteraction(submit(open.modal.custom_id, { contenu: 'après' }), store);
-  assert.equal(message.content, 'après');
+  await handleInteraction(submit(open.modal.custom_id, { content: 'after' }), store);
+  assert.equal(message.content, 'after');
 });
 
-test('un membre sans rôle autorisé est refusé', async () => {
+test('a member without an allowed role is refused', async () => {
   const store = await Store.open(await tempFile());
   await store.setRoles('100', ['5']);
   const { command } = setup({ roles: ['6'] });
   const open = command(EDIT);
   await handleInteraction(open, store);
   assert.equal(open.modal, undefined);
-  assert.match(open.replies[0].content, /Aucun de tes rôles/);
+  assert.match(open.replies[0].content, /None of your roles/);
 });
 
-test("un rôle retiré pendant l'édition bloque l'envoi et rend le texte", async () => {
+test('a role removed while editing blocks the submit and returns the text', async () => {
   const store = await Store.open(await tempFile());
   await store.setRoles('100', ['5']);
   const { message, command, submit } = setup({ roles: ['5'] });
   const open = command(EDIT);
   await handleInteraction(open, store);
   await store.setRoles('100', []);
-  const sent = submit(open.modal.custom_id, { contenu: 'après' });
+  const sent = submit(open.modal.custom_id, { content: 'after' });
   await handleInteraction(sent, store);
-  assert.equal(message.content, 'avant');
+  assert.equal(message.content, 'before');
   assert.equal(sent.replies[0].files.length, 1);
 });
 
-test("une édition concurrente n'est pas écrasée", async () => {
+test('a concurrent edit is not overwritten', async () => {
   const store = await Store.open(await tempFile());
   const { message, command, submit } = setup({ admin: true });
   const open = command(EDIT);
   await handleInteraction(open, store);
-  message.content = 'version de Bob';
-  const sent = submit(open.modal.custom_id, { contenu: "version d'Alice" });
+  message.content = "Bob's version";
+  const sent = submit(open.modal.custom_id, { content: "Alice's version" });
   await handleInteraction(sent, store);
-  assert.equal(message.content, 'version de Bob');
-  assert.match(sent.replies[0].content, /Quelqu'un a modifié/);
+  assert.equal(message.content, "Bob's version");
+  assert.match(sent.replies[0].content, /Someone changed/);
   assert.equal(sent.replies[0].files.length, 1);
 });
 
-test("le message d'un autre auteur est refusé, même pour un admin", async () => {
+test("another author's message is refused, even for an admin", async () => {
   const store = await Store.open(await tempFile());
   const { command } = setup({ admin: true, author: 'bob' });
   for (const name of [EDIT, ROLES]) {
     const open = command(name);
     await handleInteraction(open, store);
     assert.equal(open.modal, undefined);
-    assert.match(open.replies[0].content, /mes propres messages/);
+    assert.match(open.replies[0].content, /my own messages/);
   }
 });
 
-test('les rôles éditeurs peuvent être changés puis vidés', async () => {
+test('editor roles can be changed, then cleared', async () => {
   const store = await Store.open(await tempFile());
-  await store.setRoles('100', ['5', 'supprimé']);
+  await store.setRoles('100', ['5', 'deleted']);
   const { command, submit } = setup({ admin: true });
   const open = command(ROLES);
   await handleInteraction(open, store);

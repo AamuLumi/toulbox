@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-/** Associe l'ID d'un message aux rôles qui peuvent l'éditer, dans un fichier JSON. */
+/** Maps a message ID to the roles that can edit it, in a JSON file. */
 export class Store {
   #file;
   #data;
@@ -21,7 +21,7 @@ export class Store {
       if (error.code === 'ENOENT') return new Store(file);
       throw error;
     }
-    // Un JSON corrompu doit empêcher le démarrage plutôt qu'être écrasé.
+    // Corrupt JSON must prevent startup rather than be overwritten.
     return new Store(file, JSON.parse(raw));
   }
 
@@ -34,7 +34,7 @@ export class Store {
     await this.#save();
   }
 
-  /** Écritures en file d'attente, puis renommage : le fichier n'est jamais à moitié écrit. */
+  /** Queued writes followed by a rename: the file is never left half-written. */
   #save() {
     const write = async () => {
       const tmp = `${this.#file}.tmp`;
