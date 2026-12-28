@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { answerMention } from './mentions.js';
 import { handlePoll, submitPoll, submittedText, suggestPolls } from './poll-commands.js';
 import { openBallot, vote } from './polls.js';
+import { react } from './reactions.js';
 import { handleSetting } from './settings.js';
 import {
   assertCanPublish,
@@ -169,7 +170,7 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
 
 // --- Messages ---------------------------------------------------------------
 
-/** A reply sent after "Edit message" is an edit. Any other message may mention the bot. */
+/** A reply sent after "Edit message" is an edit. Any other message may get an answer or reactions. */
 export async function handleMessage(message, store) {
   if (message.type === MessageType.Reply && message.member) {
     const key = editKey(message.author, message.reference.messageId);
@@ -179,7 +180,7 @@ export async function handleMessage(message, store) {
       return;
     }
   }
-  await answerMention(message);
+  await Promise.all([answerMention(message), react(message)]);
 }
 
 /** Replaces a message with the text of a reply to it. */
@@ -213,7 +214,7 @@ async function applyEdit(reply, store, pending) {
   if (!canEdit(reply.member, store.getRoles(messageId))) {
     throw new UserError(t('cannotEdit'));
   }
-  // Discord hides the content of messages that don't mention the bot.
+  // The mention shows that the reply is meant for the bot, not for the other members.
   if (!reply.mentions.users.has(reply.client.user.id)) {
     throw new UserError(t('editWithoutMention'));
   }

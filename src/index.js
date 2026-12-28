@@ -39,7 +39,12 @@ const polls = await PollStore.open(POLLS_FILE);
 const settings = await SettingsStore.open(SETTINGS_FILE);
 const events = await EventStore.open(EVENTS_FILE);
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildExpressions, // keeps the list of custom emojis up to date
+    GatewayIntentBits.MessageContent, // privileged: must be enabled in the developer portal
+  ],
 });
 
 client.once(Events.ClientReady, async () => {

@@ -106,6 +106,15 @@ Mention the bot in a message, for example to ask it a question, and it answers a
 
 Replying to one of the bot's messages does not count, unless you also write its mention in the text.
 
+## Reactions
+
+The bot reacts to members' messages:
+
+- "quoi ?", with or without the space and even inside "pourquoi ?", gets 🇫 🇪 🇺 🇷.
+- A message containing a sexual word, in French or English, gets the server's `:bonk:` emoji 9 times out of 10, and `:horny:` otherwise. The words are listed in `src/reactions.js`.
+
+The server must have custom emojis named exactly `bonk` and `horny`. If one is missing, its reaction is skipped and logged.
+
 ## Language
 
 The bot speaks English (by default) and French. Members with "Manage Server" can change its language for the whole server with `/setting lang language:FR` or `/setting lang language:EN`.
@@ -115,15 +124,16 @@ This changes every message, button, command description and right-click command:
 ## Create the bot on Discord
 
 1. On <https://discord.com/developers/applications>, create an application.
-2. Under **Bot**, generate the token. No "Privileged Gateway Intent" is needed.
+2. Under **Bot**, generate the token and enable **Message Content Intent**, needed for the [reactions](#reactions). Without it, the bot cannot start.
 3. Invite the bot, replacing `APPLICATION_ID`:
 
    ```
-   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=17592187186176
+   https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=17592187186240
    ```
 
-   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history, embed links (for polls), create events and connect (for the weekly events, the second one for those in a voice channel).
+   Requested permissions: view channels, send messages, manage messages (to delete replies used as edits), read message history, add reactions, embed links (for polls), create events and connect (for the weekly events, the second one for those in a voice channel).
    If the bot was invited before events existed, give its role the "Create Events" and "Connect" permissions.
+   If it was invited before reactions existed, also give it "Add Reactions".
    To publish in threads, add "Send Messages in Threads".
 
 ## Run

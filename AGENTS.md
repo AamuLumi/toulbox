@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It answers when mentioned, and insults those who insist. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It answers when mentioned, and insults those who insist. It adds joke reactions to messages. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -37,6 +37,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `src/settings.js`: `/setting` subcommands
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
 - `src/mentions.js`: random answers and insults when the bot is mentioned
+- `src/reactions.js`: joke reactions to messages ("quoi ?", sexual words)
 - `src/polls.js`: poll engine used by `/poll`, `/watchlist` and the weekly events: public message, ballots, votes, end and results
 - `src/poll-commands.js`: `/poll` subcommands, their modal and suggestions
 - `src/watchlist.js`: `/watchlist` subcommands
@@ -55,6 +56,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `test/polls.test.js`: the same for `/poll`
 - `test/events.test.js`: `/event`, `/setting events`, the planner and the weekly schedule with a mocked clock
 - `test/mentions.test.js`: answers to mentions
+- `test/reactions.test.js`: joke reactions
 - `test/i18n.test.js`: catalogs, `/setting lang` and French output
 
 ## How it works
@@ -65,9 +67,9 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - **Edit message** (message context menu): shows the current text to copy, since bots cannot fill in a user's input box. It also records a pending edit for that user and message, in memory (`pendingEdits`), with the text's fingerprint and a 30-minute expiry.
 - **Editor roles** (message context menu): shows a role select menu whose `customId` is `roles:<channelId>:<messageId>`. Selecting saves immediately (`saveRoles`).
 
-Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. Discord only gives the bot the content of messages that mention it, so the reply's mention must be on.
+Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. The reply's mention must be on, to show that it is meant for the bot.
 
-Any other message goes to `answerMention`: a member's first mention gets a random answer, the next ones an insult, until 10 minutes pass without a mention. This is kept in memory, per user.
+Any other message goes to `react`, which adds joke reactions, and to `answerMention`: a member's first mention gets a random answer, the next ones an insult, until 10 minutes pass without a mention. This is kept in memory, per user.
 
 Message content lives only in Discord. `Store` holds only the editor roles.
 
@@ -107,7 +109,8 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 - `/poll clone` only offers polls from channels the member can see.
 - Poll messages must fit in Discord's embed limits (4096 characters for the description, 6000 in total): mind this when raising length limits.
 - `EDIT` and `ROLES` are identifiers and never change with the language: only their `name_localizations` do. Renaming a command loses the permissions set by admins.
-- No privileged gateway intents: the bot only uses `Guilds` and `GuildMessages`, not `MessageContent`.
+- `MessageContent`, needed by the reactions, is the only privileged gateway intent. It must be enabled in the developer portal, or the bot cannot log in. Never log or store the content of members' messages.
+- `:bonk:` and `:horny:` are custom emojis of the server, found by name.
 
 ## Conventions
 
