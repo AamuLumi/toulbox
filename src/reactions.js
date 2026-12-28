@@ -35,6 +35,8 @@ const SEXUAL_WORDS = [
   'quequette',
   'vulve',
   'fouet',
+  'maitre',
+  'maitresse',
   // English
   'sex',
   'sexy',
@@ -59,6 +61,7 @@ const SEXUAL_WORDS = [
   'milking',
   'cuck',
   'omegaverse',
+  'peg',
 ];
 const SEXUAL = new RegExp(`\\b(${SEXUAL_WORDS.join('|')})\\b`);
 
