@@ -9,6 +9,7 @@ import {
   time,
   TimestampStyles,
 } from 'discord.js';
+import { t } from './i18n.js';
 import { assertCanPublish, confirm, isAdmin, log, NO_PINGS, UserError } from './shared.js';
 
 const MAX_POLL_ITEMS = 15;
@@ -16,36 +17,32 @@ const BUTTONS_PER_ROW = 5; // Discord's limit
 const MAX_CHOICES = 25; // Discord's limit for autocomplete
 const MAX_DESCRIPTION = 4096; // Discord's limit for an embed description
 
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-
 // --- List -------------------------------------------------------------------
 
 function readOption(interaction, option) {
   const value = interaction.options.getString(option);
   if (value === null) return null;
-  if (!value.trim()) throw new UserError(`\`${option}\` cannot be empty.`);
+  if (!value.trim()) throw new UserError(t('emptyOption', { option }));
   return value.trim();
 }
 
 function findItem(interaction, watchlist) {
   const name = readOption(interaction, 'name');
   const item = watchlist.find(name);
-  if (!item) throw new UserError(`**${escapeMarkdown(name)}** is not in the watchlist.`);
+  if (!item) throw new UserError(t('itemNotFound', { name: escapeMarkdown(name) }));
   return item;
 }
 
 function assertNameIsFree(watchlist, name, except) {
   const existing = watchlist.find(name);
   if (existing && existing !== except) {
-    throw new UserError(`**${escapeMarkdown(existing.name)}** is already in the watchlist.`);
+    throw new UserError(t('itemExists', { name: escapeMarkdown(existing.name) }));
   }
 }
 
 function assertOwnItem(interaction, item) {
   if (item.addedBy !== interaction.user.id && !isAdmin(interaction.member)) {
-    throw new UserError(
-      'Only the member who added this item, or a member with "Manage Server", can change or remove it.',
-    );
+    throw new UserError(t('notOwnItem'));
   }
 }
 
@@ -55,7 +52,7 @@ async function add(interaction, watchlist) {
   assertNameIsFree(watchlist, name);
   await watchlist.add({ name, access, addedBy: interaction.user.id });
   log(interaction.user, `watchlist-add name=${JSON.stringify(name)}`);
-  await confirm(interaction, `**${escapeMarkdown(name)}** added to the watchlist: ${access}`);
+  await confirm(interaction, t('itemAdded', { name: escapeMarkdown(name), access }));
 }
 
 async function remove(interaction, watchlist) {
@@ -63,7 +60,7 @@ async function remove(interaction, watchlist) {
   assertOwnItem(interaction, item);
   await watchlist.remove(item);
   log(interaction.user, `watchlist-remove name=${JSON.stringify(item.name)}`);
-  await confirm(interaction, `**${escapeMarkdown(item.name)}** removed from the watchlist.`);
+  await confirm(interaction, t('itemRemoved', { name: escapeMarkdown(item.name) }));
 }
 
 async function edit(interaction, watchlist) {
@@ -72,7 +69,7 @@ async function edit(interaction, watchlist) {
   const name = readOption(interaction, 'new_name');
   const access = readOption(interaction, 'new_access');
   if (name === null && access === null) {
-    throw new UserError('Nothing to change: fill in `new_name`, `new_access` or both.');
+    throw new UserError(t('nothingToChange'));
   }
   if (name !== null) assertNameIsFree(watchlist, name, item);
 
@@ -81,22 +78,25 @@ async function edit(interaction, watchlist) {
   item.access = access ?? item.access;
   await watchlist.save();
   log(interaction.user, `watchlist-edit name=${before} new_name=${JSON.stringify(item.name)}`);
-  await confirm(interaction, `Updated: **${escapeMarkdown(item.name)}**, ${item.access}`);
+  await confirm(
+    interaction,
+    t('itemUpdated', { name: escapeMarkdown(item.name), access: item.access }),
+  );
 }
 
 /** Shows the whole list, privately, in as many messages as needed. */
 async function list(interaction, watchlist) {
   if (!watchlist.items.length) {
-    throw new UserError('The watchlist is empty: add something with `/watchlist add`.');
+    throw new UserError(t('emptyWatchlist'));
   }
   const pages = [''];
   for (const { name, access, addedBy } of watchlist.items) {
-    const line = `- **${escapeMarkdown(name)}**: ${access} (<@${addedBy}>)\n`;
+    const line = `- ${t('listItem', { name: escapeMarkdown(name), access, member: `<@${addedBy}>` })}\n`;
     if (pages.at(-1).length + line.length > MAX_DESCRIPTION) pages.push('');
     pages[pages.length - 1] += line;
   }
 
-  const title = `Watchlist (${plural(watchlist.items.length, 'item')})`;
+  const title = t('listTitle', { count: watchlist.items.length });
   const [first, ...rest] = pages.map((page) => new EmbedBuilder().setDescription(page));
   await interaction.editReply({ embeds: [first.setTitle(title)], allowedMentions: NO_PINGS });
   for (const embed of rest) {
@@ -137,11 +137,11 @@ function pollMessage(poll) {
   const end = time(Math.floor(poll.endsAt / 1000), TimestampStyles.RelativeTime);
   const names = poll.items.map(({ name }) => `- ${escapeMarkdown(name)}`).join('\n');
   const embed = new EmbedBuilder()
-    .setTitle('What should we watch?')
-    .setDescription(`${names}\n\nVotes stay hidden until the poll ends: ${end}`);
+    .setTitle(t('pollTitle'))
+    .setDescription(`${names}\n\n${t('pollEnd', { end })}`);
   const button = new ButtonBuilder()
     .setCustomId(`ballot:${poll.id}`)
-    .setLabel('Vote')
+    .setLabel(t('voteButton'))
     .setStyle(ButtonStyle.Primary);
   return {
     embeds: [embed],
@@ -166,7 +166,7 @@ function ballotMessage(poll, userId) {
     rows.push(new ActionRowBuilder().addComponents(buttons.splice(0, BUTTONS_PER_ROW)));
   }
   return {
-    content: 'Choose as many as you like. Your votes are in blue: click again to remove one.',
+    content: t('ballot'),
     components: rows,
   };
 }
@@ -176,11 +176,11 @@ function resultsMessage(poll) {
   const best = ranking[0].voters.length;
   const voters = new Set(poll.items.flatMap((item) => item.voters)).size;
   const embed = new EmbedBuilder()
-    .setTitle('Poll results')
-    .setDescription(voters ? `${plural(voters, 'member')} voted.` : 'Nobody voted.')
+    .setTitle(t('resultsTitle'))
+    .setDescription(t('resultsVoters', { count: voters }))
     .addFields(
       ranking.map(({ name, access, voters: { length } }) => ({
-        name: `${best && length === best ? '🏆 ' : ''}${escapeMarkdown(name)}: ${plural(length, 'vote')}`,
+        name: `${best && length === best ? '🏆 ' : ''}${t('resultsItem', { name: escapeMarkdown(name), count: length })}`,
         value: access,
       })),
     );
@@ -191,12 +191,10 @@ async function startPoll(interaction, watchlist) {
   const { channel } = interaction;
   assertCanPublish(interaction.member, channel);
   if (watchlist.poll) {
-    throw new UserError(
-      'A poll is already in progress. The member who started it, or a member with "Manage Server", can end it with `/watchlist poll-close`.',
-    );
+    throw new UserError(t('pollInProgress'));
   }
   if (!watchlist.items.length) {
-    throw new UserError('The watchlist is empty: add something with `/watchlist add`.');
+    throw new UserError(t('emptyWatchlist'));
   }
 
   const poll = {
@@ -225,7 +223,7 @@ async function startPoll(interaction, watchlist) {
   schedulePollEnd(interaction.client, watchlist);
   await watchlist.save();
   log(interaction.user, `poll-start message=${message.id}`);
-  await confirm(interaction, `Poll started: ${message.url}`);
+  await confirm(interaction, t('pollStarted', { url: message.url }));
 }
 
 /** Ends the current poll on time. Also called at startup, to resume a poll after a restart. */
@@ -263,7 +261,7 @@ async function doPublishResults(client, watchlist, poll) {
     if (error.code !== 10003) throw error;
     // Nowhere left to publish: keeping the poll would block all future ones.
     await watchlist.setPoll(null);
-    throw new UserError("The poll's channel no longer exists, so the poll was cancelled.");
+    throw new UserError(t('pollChannelGone'));
   }
 
   // A new message rather than an edit, which would go unnoticed in a busy channel.
@@ -287,21 +285,19 @@ async function doPublishResults(client, watchlist, poll) {
 
 async function closePoll(interaction, watchlist) {
   const { poll } = watchlist;
-  if (!poll) throw new UserError('No poll is in progress.');
+  if (!poll) throw new UserError(t('noPoll'));
   if (poll.startedBy !== interaction.user.id && !isAdmin(interaction.member)) {
-    throw new UserError(
-      'Only the member who started this poll, or a member with "Manage Server", can end it early.',
-    );
+    throw new UserError(t('notOwnPoll'));
   }
   const results = await publishResults(interaction.client, watchlist, poll);
   log(interaction.user, `poll-close message=${poll.messageId}`);
-  await confirm(interaction, `Poll closed: ${results.url}`);
+  await confirm(interaction, t('pollClosed', { url: results.url }));
 }
 
 function getOpenPoll(watchlist, pollId) {
   const { poll } = watchlist;
   if (poll?.id !== pollId || Date.now() >= poll.endsAt || closings.has(pollId)) {
-    throw new UserError('This poll is over.');
+    throw new UserError(t('pollOver'));
   }
   return poll;
 }

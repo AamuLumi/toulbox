@@ -1,0 +1,110 @@
+// In French, zero is singular.
+const plural = (count, word) => `${count} ${word}${count < 2 ? '' : 's'}`;
+
+const EDIT = 'Modifier le message';
+const ROLES = 'Rôles éditeurs';
+
+export default {
+  // Command names and descriptions
+  editCommand: EDIT,
+  rolesCommand: ROLES,
+  createDescription: 'Publier un message modifiable par les rôles de ton choix',
+  createText: ({ max }) => `Texte du message, ${max} caractères maximum (Markdown Discord accepté)`,
+  createRoles:
+    'Facultatif : rôles pouvant modifier le message. Tape @ et choisis-les, ex. @Modos @Auteurs',
+  createChannel: 'Facultatif : salon où publier (par défaut : le salon actuel)',
+  watchlistDescription: 'Gérer la watchlist de la communauté',
+  addDescription: 'Ajouter un élément à la watchlist',
+  addName: ({ max }) => `Nom du film, de la série, etc., ${max} caractères maximum`,
+  addAccess: ({ max }) => `Où le regarder : URL ou nom de plateforme, ${max} caractères maximum`,
+  existingName: "Nom actuel de l'élément : commence à taper pour avoir des suggestions",
+  removeDescription: 'Retirer un élément que tu as ajouté',
+  editDescription: "Changer le nom ou l'accès d'un élément que tu as ajouté",
+  editNewName: "Facultatif : nouveau nom (à omettre pour garder l'actuel)",
+  editNewAccess:
+    "Facultatif : nouvelle URL ou nouvelle plateforme (à omettre pour garder l'actuelle)",
+  listDescription: 'Afficher la watchlist',
+  pollDescription: 'Lancer un sondage sur 15 éléments maximum de la watchlist, tirés au hasard',
+  pollDuration: ({ max }) => `Durée du sondage en minutes, de 1 à ${max} (7 jours)`,
+  pollCloseDescription: 'Terminer le sondage que tu as lancé et afficher ses résultats',
+  settingDescription: 'Changer les réglages du bot',
+  settingLangDescription: 'Changer la langue du bot, pour tout le serveur',
+  settingLangLanguage: 'Nouvelle langue : FR (français) ou EN (anglais)',
+
+  // Errors
+  genericError: 'Une erreur est survenue, consulte les logs du bot.',
+  unknownChannel: "Ce salon n'existe plus.",
+  unknownMessage: "Ce message n'existe plus.",
+  missingAccess: "Je n'ai pas accès à ce salon.",
+  missingPermissions: 'Il me manque des permissions dans ce salon.',
+  botCannotSend: 'Je ne peux pas envoyer de messages dans ce salon.',
+  memberCannotSend: "Tu n'as pas la permission d'envoyer des messages dans ce salon.",
+  textAttached: 'Ton texte est en pièce jointe.',
+  textFile: 'mon-texte.txt',
+
+  // Messages editable by role
+  notOwnMessage:
+    'Je ne peux agir que sur mes propres messages : Discord ne permet pas de modifier ceux des autres.',
+  cannotEdit: 'Aucun de tes rôles ne te permet de modifier ce message.',
+  emptyMessage: 'Le message ne peut pas être vide.',
+  unreadableRoles:
+    "Je n'ai pas pu lire `roles` : tape @ et choisis chaque rôle dans la liste, en les séparant par des espaces.",
+  tooManyRoles: ({ max }) => `Tu peux choisir ${max} rôles au maximum.`,
+  noEditorRoles: 'aucun (seulement les membres ayant « Gérer le serveur »)',
+  messagePublished: ({ url, roles }) => `Message publié : ${url}\nRôles éditeurs : ${roles}`,
+  editIntro:
+    'Dans les 30 minutes, **réponds** au message avec son nouveau texte, en laissant la mention activée. Ta réponse remplacera le message, puis sera supprimée. Texte actuel :',
+  currentTextFile: 'texte-actuel.txt',
+  rolesPlaceholder: 'Aucun rôle',
+  rolesPrompt:
+    'Qui peut modifier ce message ? Les membres ayant « Gérer le serveur » le peuvent toujours.',
+  rolesSaved: ({ url, roles }) => `Rôles éditeurs de ${url} : ${roles}`,
+  replyNotDeleted:
+    "Message modifié, mais je n'ai pas pu supprimer ta réponse : il me faut la permission « Gérer les messages ».",
+  editExpired: `Message non modifié : trop de temps a passé, utilise à nouveau **${EDIT}**.`,
+  editWithoutMention:
+    'Message non modifié : je ne peux lire ta réponse que si sa mention est activée (le bouton @).',
+  editWithFiles:
+    'Message non modifié : je ne peux utiliser que du texte, pas de fichiers ni de stickers.',
+  editTooLong: ({ max }) => `Message non modifié : le texte dépasse ${max} caractères.`,
+  editConflict: `Message non modifié : il a changé depuis que tu as utilisé **${EDIT}**. Utilise à nouveau cette commande pour obtenir la dernière version, ou renvoie ta réponse pour l'écraser.`,
+
+  // Watchlist
+  emptyOption: ({ option }) => `\`${option}\` ne peut pas être vide.`,
+  itemNotFound: ({ name }) => `**${name}** n'est pas dans la watchlist.`,
+  itemExists: ({ name }) => `**${name}** est déjà dans la watchlist.`,
+  notOwnItem:
+    'Seul le membre qui a ajouté cet élément, ou un membre ayant « Gérer le serveur », peut le modifier ou le retirer.',
+  itemAdded: ({ name, access }) => `**${name}** ajouté à la watchlist : ${access}`,
+  itemRemoved: ({ name }) => `**${name}** retiré de la watchlist.`,
+  nothingToChange: 'Rien à changer : remplis `new_name`, `new_access` ou les deux.',
+  itemUpdated: ({ name, access }) => `Mis à jour : **${name}**, ${access}`,
+  emptyWatchlist: 'La watchlist est vide : ajoute quelque chose avec `/watchlist add`.',
+  listTitle: ({ count }) => `Watchlist (${plural(count, 'élément')})`,
+  listItem: ({ name, access, member }) => `**${name}** : ${access} (${member})`,
+
+  // Polls
+  pollTitle: 'Que regarde-t-on ?',
+  pollEnd: ({ end }) => `Les votes restent cachés jusqu'à la fin du sondage : ${end}`,
+  voteButton: 'Voter',
+  ballot:
+    "Choisis autant d'éléments que tu veux. Tes votes sont en bleu : reclique pour en retirer un.",
+  resultsTitle: 'Résultats du sondage',
+  resultsVoters: ({ count }) =>
+    count ? `${plural(count, 'membre')} ${count < 2 ? 'a' : 'ont'} voté.` : "Personne n'a voté.",
+  resultsItem: ({ name, count }) => `${name} : ${plural(count, 'vote')}`,
+  pollInProgress:
+    "Un sondage est déjà en cours. Le membre qui l'a lancé, ou un membre ayant « Gérer le serveur », peut le terminer avec `/watchlist poll-close`.",
+  pollStarted: ({ url }) => `Sondage lancé : ${url}`,
+  pollChannelGone: "Le salon du sondage n'existe plus, le sondage a donc été annulé.",
+  noPoll: "Aucun sondage n'est en cours.",
+  notOwnPoll:
+    'Seul le membre qui a lancé ce sondage, ou un membre ayant « Gérer le serveur », peut le terminer en avance.',
+  pollClosed: ({ url }) => `Sondage terminé : ${url}`,
+  pollOver: 'Ce sondage est terminé.',
+
+  // Settings
+  languageChanged: 'Le bot parle maintenant français.',
+  commandsNotUpdated:
+    "Le bot parle maintenant français, mais je n'ai pas pu mettre à jour les commandes : leurs descriptions changeront au redémarrage du bot.",
+};

@@ -6,7 +6,9 @@ import {
   MessageType,
   RoleSelectMenuBuilder,
 } from 'discord.js';
-import { CREATE, EDIT, MAX_LENGTH, ROLES, WATCHLIST } from './commands.js';
+import { CREATE, EDIT, MAX_LENGTH, ROLES, SETTING, WATCHLIST } from './commands.js';
+import { t } from './i18n.js';
+import { handleSetting } from './settings.js';
 import {
   assertCanPublish,
   confirm,
@@ -21,18 +23,20 @@ import { handleWatchlist, openBallot, suggestNames, vote } from './watchlist.js'
 const MAX_ROLES = 25; // Discord's limit for a select menu
 const EDIT_WINDOW_MS = 30 * 60_000; // how long a reply can edit after "Edit message"
 
+// Keys of the texts to show for Discord API error codes.
 const DISCORD_ERRORS = {
-  10003: 'This channel no longer exists.',
-  10008: 'This message no longer exists.',
-  50001: "I don't have access to this channel.",
-  50013: "I'm missing permissions in this channel.",
+  10003: 'unknownChannel',
+  10008: 'unknownMessage',
+  50001: 'missingAccess',
+  50013: 'missingPermissions',
 };
 
-const GENERIC_ERROR = 'Something went wrong, check the bot logs.';
-
 /** Returns undefined for unexpected errors. */
-const describeError = (error) =>
-  error instanceof UserError ? error.message : DISCORD_ERRORS[error.code];
+function describeError(error) {
+  if (error instanceof UserError) return error.message;
+  const key = DISCORD_ERRORS[error.code];
+  return key && t(key);
+}
 
 const fingerprint = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
@@ -42,15 +46,13 @@ export function canEdit(member, roleIds) {
 
 function assertOwnMessage(message, client) {
   if (message.author.id !== client.user.id) {
-    throw new UserError(
-      "I can only act on my own messages: Discord doesn't allow editing other people's.",
-    );
+    throw new UserError(t('notOwnMessage'));
   }
 }
 
 function assertCanEdit(interaction, store, messageId) {
   if (!canEdit(interaction.member, store.getRoles(messageId))) {
-    throw new UserError('None of your roles allow you to edit this message.');
+    throw new UserError(t('cannotEdit'));
   }
 }
 
@@ -63,7 +65,7 @@ async function fetchMessage(interaction, channelId, messageId) {
 
 function readText(interaction) {
   const text = interaction.options.getString('text');
-  if (!text.trim()) throw new UserError('The message cannot be empty.');
+  if (!text.trim()) throw new UserError(t('emptyMessage'));
   return text;
 }
 
@@ -74,16 +76,14 @@ function readRoles(interaction) {
   const rest = input.replace(/<@&\d+>/g, '').replace(/[\s,]+/g, '');
   // Anything unrecognized is refused: silently dropping a role would be hard to notice.
   if (rest || ids.some((id) => !interaction.guild.roles.cache.has(id))) {
-    throw new UserError(
-      'I could not read `roles`: type @ and pick each role from the list, separated by spaces.',
-    );
+    throw new UserError(t('unreadableRoles'));
   }
-  if (ids.length > MAX_ROLES) throw new UserError(`You can choose at most ${MAX_ROLES} roles.`);
+  if (ids.length > MAX_ROLES) throw new UserError(t('tooManyRoles', { max: MAX_ROLES }));
   return ids;
 }
 
 const formatRoles = (ids) =>
-  ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : 'none (only members with "Manage Server")';
+  ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : t('noEditorRoles');
 
 // --- Commands ---------------------------------------------------------------
 
@@ -98,7 +98,7 @@ async function create(interaction, store) {
   await store.setRoles(message.id, roles);
   await confirm(
     interaction,
-    `Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`,
+    t('messagePublished', { url: message.url, roles: formatRoles(roles) }),
   );
 }
 
@@ -116,8 +116,7 @@ async function showText(interaction, store) {
     expiresAt: Date.now() + EDIT_WINDOW_MS,
   });
 
-  const intro =
-    'Within 30 minutes, **reply** to the message with its new text, keeping the mention on. Your reply will replace the message, then be deleted. Current text:';
+  const intro = t('editIntro');
   const content = `${intro}\n\`\`\`\n${message.content}\n\`\`\``;
   if (content.length <= MAX_LENGTH && !message.content.includes('```')) {
     await interaction.editReply(content);
@@ -127,7 +126,7 @@ async function showText(interaction, store) {
   // Too long for one message, or the text would close the code block early.
   await interaction.editReply({
     content: intro,
-    files: [new AttachmentBuilder(Buffer.from(message.content), { name: 'current-text.txt' })],
+    files: [new AttachmentBuilder(Buffer.from(message.content), { name: t('currentTextFile') })],
   });
 }
 
@@ -137,7 +136,7 @@ async function chooseRoles(interaction, store) {
 
   const menu = new RoleSelectMenuBuilder()
     .setCustomId(`roles:${message.channelId}:${message.id}`)
-    .setPlaceholder('No roles')
+    .setPlaceholder(t('rolesPlaceholder'))
     .setMinValues(0)
     .setMaxValues(MAX_ROLES);
   // Discord would reject the menu if it contained a role deleted since.
@@ -145,7 +144,7 @@ async function chooseRoles(interaction, store) {
   if (selected.length) menu.setDefaultRoles(selected);
 
   await interaction.editReply({
-    content: 'Who can edit this message? Members with "Manage Server" always can.',
+    content: t('rolesPrompt'),
     components: [new ActionRowBuilder().addComponents(menu)],
   });
 }
@@ -158,7 +157,7 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
   await store.setRoles(messageId, roles);
   log(interaction.user, `roles=[${roles}] message=${messageId}`);
   await confirm(interaction, {
-    content: `Editor roles for ${message.url}: ${formatRoles(roles)}`,
+    content: t('rolesSaved', { url: message.url, roles: formatRoles(roles) }),
     components: [],
   });
 }
@@ -179,7 +178,7 @@ export async function handleMessage(reply, store) {
     // The reply is left in place, so the text is not lost.
     const known = describeError(error);
     if (!known) console.error(error);
-    await notify(reply, known ?? GENERIC_ERROR);
+    await notify(reply, known ?? t('genericError'));
     return;
   }
 
@@ -188,10 +187,7 @@ export async function handleMessage(reply, store) {
   } catch (error) {
     if (error.code === 10008) return; // already deleted
     console.error(error);
-    await notify(
-      reply,
-      'Message edited, but I could not delete your reply: I need the "Manage Messages" permission.',
-    );
+    await notify(reply, t('replyNotDeleted'));
   }
 }
 
@@ -199,33 +195,29 @@ async function applyEdit(reply, store, pending) {
   const messageId = reply.reference.messageId;
   if (Date.now() > pending.expiresAt) {
     pendingEdits.delete(editKey(reply.author, messageId));
-    throw new UserError(`Message not edited: too much time has passed, use **${EDIT}** again.`);
+    throw new UserError(t('editExpired'));
   }
   if (!canEdit(reply.member, store.getRoles(messageId))) {
-    throw new UserError('None of your roles allow you to edit this message.');
+    throw new UserError(t('cannotEdit'));
   }
   // Discord hides the content of messages that don't mention the bot.
   if (!reply.mentions.users.has(reply.client.user.id)) {
-    throw new UserError(
-      'Message not edited: I can only read your reply if its mention is on (the @ button).',
-    );
+    throw new UserError(t('editWithoutMention'));
   }
   // The reply gets deleted, so its files would be lost.
   if (reply.attachments.size || reply.stickers.size) {
-    throw new UserError('Message not edited: I can only use text, not files or stickers.');
+    throw new UserError(t('editWithFiles'));
   }
-  if (!reply.content.trim()) throw new UserError('The message cannot be empty.');
+  if (!reply.content.trim()) throw new UserError(t('emptyMessage'));
   if (reply.content.length > MAX_LENGTH) {
-    throw new UserError(`Message not edited: the text is over ${MAX_LENGTH} characters.`);
+    throw new UserError(t('editTooLong', { max: MAX_LENGTH }));
   }
 
   const target = await reply.channel.messages.fetch({ message: messageId, force: true });
   const current = fingerprint(target.content);
   if (pending.before !== current) {
     pending.before = current; // now warned, so sending again overwrites
-    throw new UserError(
-      `Message not edited: it has changed since you used **${EDIT}**. Use it again to get the latest version, or send your reply again to overwrite it.`,
-    );
+    throw new UserError(t('editConflict'));
   }
 
   await target.edit({ content: reply.content, allowedMentions: NO_PINGS });
@@ -245,13 +237,14 @@ async function notify(message, content) {
 // --- Dispatch ---------------------------------------------------------------
 
 const commandHandlers = {
-  [CREATE]: create,
-  [EDIT]: showText,
-  [ROLES]: chooseRoles,
-  [WATCHLIST]: (interaction, store, watchlist) => handleWatchlist(interaction, watchlist),
+  [CREATE]: (interaction, { store }) => create(interaction, store),
+  [EDIT]: (interaction, { store }) => showText(interaction, store),
+  [ROLES]: (interaction, { store }) => chooseRoles(interaction, store),
+  [WATCHLIST]: (interaction, { watchlist }) => handleWatchlist(interaction, watchlist),
+  [SETTING]: (interaction, { settings }) => handleSetting(interaction, settings),
 };
 
-export async function handleInteraction(interaction, store, watchlist) {
+export async function handleInteraction(interaction, store, watchlist, settings) {
   if (!interaction.inCachedGuild()) return;
   if (interaction.isAutocomplete()) {
     // Autocomplete cannot show an error, so a failure is only logged.
@@ -277,7 +270,7 @@ export async function handleInteraction(interaction, store, watchlist) {
       }
     } else if (interaction.isCommand() && Object.hasOwn(commandHandlers, interaction.commandName)) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await commandHandlers[interaction.commandName](interaction, store, watchlist);
+      await commandHandlers[interaction.commandName](interaction, { store, watchlist, settings });
     }
   } catch (error) {
     await reportError(interaction, error);
@@ -287,15 +280,15 @@ export async function handleInteraction(interaction, store, watchlist) {
 async function reportError(interaction, error) {
   const known = describeError(error);
   if (!known) console.error(error);
-  const reply = { content: known ?? GENERIC_ERROR };
+  const reply = { content: known ?? t('genericError') };
   // The error replaces the ballot, whose buttons may no longer match the saved votes.
   if (interaction.isButton()) reply.components = [];
 
   // The submitted text is returned as an attachment so nobody ever loses their work.
   const text = interaction.isChatInputCommand() ? interaction.options.getString('text') : null;
   if (text?.trim()) {
-    reply.content += '\nYour text is attached.';
-    reply.files = [new AttachmentBuilder(Buffer.from(text), { name: 'my-text.txt' })];
+    reply.content += `\n${t('textAttached')}`;
+    reply.files = [new AttachmentBuilder(Buffer.from(text), { name: t('textFile') })];
   }
 
   try {

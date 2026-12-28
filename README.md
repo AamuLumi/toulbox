@@ -23,7 +23,7 @@ To edit a message:
 
 You must be able to send messages in that channel, and your reply is briefly visible to others. A reply sent without using **Edit message** first is an ordinary reply and changes nothing. Each edit needs its own **Edit message**.
 
-To open `/create` or **Editor roles** to other roles: Server Settings > Integrations > your bot.
+To open `/create`, **Editor roles** or `/setting` to other roles: Server Settings > Integrations > your bot.
 
 ## Watchlist
 
@@ -41,6 +41,12 @@ Names are unique, regardless of case. `remove` and `edit` suggest existing names
 A poll offers up to 15 random items. Its **Vote** button opens your own ballot, which only you can see, with one button per item. Click the items you want, as many as you like: your votes turn blue. Click again to remove a vote. When the poll ends, the bot posts the results as a reply to it, with where to watch each item.
 
 There is one poll at a time. It survives a restart: if it ended while the bot was offline, the results are posted at startup. Changing the watchlist does not affect a poll in progress.
+
+## Language
+
+The bot speaks English (by default) and French. Members with "Manage Server" can change its language for the whole server with `/setting lang language:FR` or `/setting lang language:EN`.
+
+This changes every message, button, command description and right-click command: in French, **Edit message** becomes **Modifier le message** and **Editor roles** becomes **Rôles éditeurs**. Slash command and option names stay the same. Messages already posted, such as a poll in progress, are not translated. If the old descriptions still show, reload Discord.
 
 ## Create the bot on Discord
 
@@ -107,8 +113,9 @@ The bot opens an outgoing connection to Discord: there is no port to expose.
 - Edits in progress are forgotten when the bot restarts: use **Edit message** again.
 - Roles are stored in `data/messages.json`, which you should back up. If it is lost, messages can still be managed with **Editor roles**.
 - The watchlist and the current poll are stored in `data/watchlist.json`, which you should back up too. This file shows who voted for what.
+- The language is stored in `data/settings.json`.
 - If the poll results cannot be posted, the votes are kept: fix the problem, then use `/watchlist poll-close`.
-- Every creation, edit, role change, watchlist change and poll is written to the logs with its author.
+- Every creation, edit, role change, watchlist change, poll and language change is written to the logs with its author.
 
 ## Tests
 

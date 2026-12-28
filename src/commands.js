@@ -2,14 +2,17 @@ import {
   ApplicationCommandType,
   ChannelType,
   ContextMenuCommandBuilder,
+  Locale,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
+import { locales, t } from './i18n.js';
 
 export const CREATE = 'create';
 export const EDIT = 'Edit message';
 export const ROLES = 'Editor roles';
 export const WATCHLIST = 'watchlist';
+export const SETTING = 'setting';
 
 export const MAX_LENGTH = 2000; // Discord's limit for a bot message
 
@@ -23,108 +26,115 @@ const nameOption = (name, description) => (option) =>
 const accessOption = (name, description) => (option) =>
   option.setName(name).setDescription(description).setMaxLength(MAX_ACCESS_LENGTH);
 const existingName = (option) =>
-  nameOption(
-    'name',
-    'Current name of the item: start typing to get suggestions',
-  )(option)
-    .setRequired(true)
-    .setAutocomplete(true);
+  nameOption('name', t('existingName'))(option).setRequired(true).setAutocomplete(true);
 
-export const commands = [
+/**
+ * Shows a context menu command under a translated name. The real name never changes: the bot
+ * recognizes commands by it, and Discord would drop the permissions set by admins on a renamed one.
+ * Every locale gets the same name, as the bot's language does not depend on the user's.
+ */
+const displayName = (name) =>
+  Object.fromEntries(Object.values(Locale).map((locale) => [locale, name]));
+
+/** Command definitions in the bot's current language. */
+export const buildCommands = () => [
   new SlashCommandBuilder()
     .setName(CREATE)
-    .setDescription('Publish a message editable by the roles you choose')
+    .setDescription(t('createDescription'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((option) =>
       option
         .setName('text')
-        .setDescription(
-          `Message text, up to ${MAX_LENGTH} characters (Discord Markdown is supported)`,
-        )
+        .setDescription(t('createText', { max: MAX_LENGTH }))
         .setMaxLength(MAX_LENGTH)
         .setRequired(true),
     )
-    .addStringOption((option) =>
-      option
-        .setName('roles')
-        .setDescription(
-          'Optional: roles that can edit the message. Type @ and pick each one, e.g. @Mods @Writers',
-        ),
-    )
+    .addStringOption((option) => option.setName('roles').setDescription(t('createRoles')))
     .addChannelOption((option) =>
       option
         .setName('channel')
-        .setDescription('Optional: channel to publish in (default: the current channel)')
+        .setDescription(t('createChannel'))
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
     ),
 
   // Visible to everyone: the bot checks edit rights itself, message by message.
-  new ContextMenuCommandBuilder().setName(EDIT).setType(ApplicationCommandType.Message),
+  new ContextMenuCommandBuilder()
+    .setName(EDIT)
+    .setNameLocalizations(displayName(t('editCommand')))
+    .setType(ApplicationCommandType.Message),
 
   new ContextMenuCommandBuilder()
     .setName(ROLES)
+    .setNameLocalizations(displayName(t('rolesCommand')))
     .setType(ApplicationCommandType.Message)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
   // Open to everyone: the bot itself checks who can change an item or end a poll.
   new SlashCommandBuilder()
     .setName(WATCHLIST)
-    .setDescription('Manage the community watchlist')
+    .setDescription(t('watchlistDescription'))
     .addSubcommand((command) =>
       command
         .setName('add')
-        .setDescription('Add an item to the watchlist')
+        .setDescription(t('addDescription'))
         .addStringOption((option) =>
-          nameOption(
-            'name',
-            `Name of the movie, series, etc., up to ${MAX_NAME_LENGTH} characters`,
-          )(option).setRequired(true),
+          nameOption('name', t('addName', { max: MAX_NAME_LENGTH }))(option).setRequired(true),
         )
         .addStringOption((option) =>
           accessOption(
             'access',
-            `Where to watch it: URL or platform name, up to ${MAX_ACCESS_LENGTH} characters`,
+            t('addAccess', { max: MAX_ACCESS_LENGTH }),
           )(option).setRequired(true),
         ),
     )
     .addSubcommand((command) =>
       command
         .setName('remove')
-        .setDescription('Remove an item that you added')
+        .setDescription(t('removeDescription'))
         .addStringOption(existingName),
     )
     .addSubcommand((command) =>
       command
         .setName('edit')
-        .setDescription('Change the name or access of an item that you added')
+        .setDescription(t('editDescription'))
         .addStringOption(existingName)
-        .addStringOption(
-          nameOption('new_name', 'Optional: new name (leave out to keep the current one)'),
-        )
-        .addStringOption(
-          accessOption(
-            'new_access',
-            'Optional: new URL or platform name (leave out to keep the current one)',
-          ),
-        ),
+        .addStringOption(nameOption('new_name', t('editNewName')))
+        .addStringOption(accessOption('new_access', t('editNewAccess'))),
     )
-    .addSubcommand((command) => command.setName('list').setDescription('Show the watchlist'))
+    .addSubcommand((command) => command.setName('list').setDescription(t('listDescription')))
     .addSubcommand((command) =>
       command
         .setName('poll')
-        .setDescription('Start a poll on up to 15 random items from the watchlist')
+        .setDescription(t('pollDescription'))
         .addIntegerOption((option) =>
           option
             .setName('duration')
-            .setDescription(`Poll duration in minutes, from 1 to ${MAX_POLL_MINUTES} (7 days)`)
+            .setDescription(t('pollDuration', { max: MAX_POLL_MINUTES }))
             .setMinValue(1)
             .setMaxValue(MAX_POLL_MINUTES)
             .setRequired(true),
         ),
     )
     .addSubcommand((command) =>
+      command.setName('poll-close').setDescription(t('pollCloseDescription')),
+    ),
+
+  new SlashCommandBuilder()
+    .setName(SETTING)
+    .setDescription(t('settingDescription'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((command) =>
       command
-        .setName('poll-close')
-        .setDescription('End the poll that you started and show its results'),
+        .setName('lang')
+        .setDescription(t('settingLangDescription'))
+        .addStringOption((option) =>
+          option
+            .setName('language')
+            .setDescription(t('settingLangLanguage'))
+            .setRequired(true)
+            .addChoices(
+              Object.keys(locales).map((value) => ({ name: value.toUpperCase(), value })),
+            ),
+        ),
     ),
 ];

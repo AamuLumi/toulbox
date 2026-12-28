@@ -1,4 +1,5 @@
 import { PermissionFlagsBits } from 'discord.js';
+import { t } from './i18n.js';
 
 export const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
 
@@ -11,7 +12,7 @@ export const isAdmin = (member) => member.permissions.has(PermissionFlagsBits.Ma
 
 /** The bot must not let members publish where they could not write themselves. */
 export function assertCanPublish(member, channel) {
-  if (!channel?.isSendable()) throw new UserError("I can't send messages in this channel.");
+  if (!channel?.isSendable()) throw new UserError(t('botCannotSend'));
   const needed = [
     PermissionFlagsBits.ViewChannel,
     channel.isThread()
@@ -19,7 +20,7 @@ export function assertCanPublish(member, channel) {
       : PermissionFlagsBits.SendMessages,
   ];
   if (!channel.permissionsFor(member)?.has(needed)) {
-    throw new UserError("You don't have permission to send messages in this channel.");
+    throw new UserError(t('memberCannotSend'));
   }
 }
 
