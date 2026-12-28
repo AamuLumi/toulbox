@@ -6,13 +6,17 @@ The bot publishes messages under its own name. For each message, you choose whic
 
 | Action | Where | Who (by default) |
 | --- | --- | --- |
-| Publish a message | `/publish` (`channel` option) | "Manage Server" |
-| Edit a message | right-click the message > Apps > **Edit message** | the message's editor roles and "Manage Server" |
+| Publish a message | `/create text:… roles:… channel:…` (`roles` and `channel` are optional) | "Manage Server" |
+| Edit a message | right-click the message > Apps > **Edit message**, then send the `/edit` command it gives you | the message's editor roles and "Manage Server" |
 | Change the editor roles | right-click the message > Apps > **Editor roles** | "Manage Server" |
 
 On mobile, long-press instead of right-clicking.
 
-To open `/publish` or **Editor roles** to other roles: Server Settings > Integrations > your bot.
+In `roles`, type `@` and pick each role from the list, separated by spaces: `@Mods @Writers`.
+
+Discord does not let a bot fill in your message box. **Edit message** therefore replies, visible only to you, with an `/edit` command containing the current text: copy it, paste it in the message box, change the text and send. If the text is too long or contains a code block, you get it as an attachment, along with the reference to put in the `message` option.
+
+To open `/create` or **Editor roles** to other roles: Server Settings > Integrations > your bot.
 
 ## Create the bot on Discord
 
@@ -72,10 +76,11 @@ The bot opens an outgoing connection to Discord: there is no port to expose.
 
 - The bot can only edit its own messages; this is a Discord limitation.
 - A message can be at most 2000 characters long.
+- The confirmation shown after an edit disappears after 10 seconds. Error messages stay.
 - Mentions are displayed but notify nobody (`NO_PINGS` in `src/handlers.js`).
-- If two people edit at the same time, the second one is warned and gets their text back as an attachment.
+- An `/edit` command only works while the message is unchanged. If someone edits it first, you are warned and get your text back as an attachment.
 - Roles are stored in `data/messages.json`, which you should back up. If it is lost, messages can still be managed with **Editor roles**.
-- Every publish, edit and role change is written to the logs with its author.
+- Every creation, edit and role change is written to the logs with its author.
 
 ## Tests
 

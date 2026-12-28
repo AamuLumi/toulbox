@@ -1,18 +1,15 @@
 import { createHash } from 'node:crypto';
 import {
+  ActionRowBuilder,
   AttachmentBuilder,
-  LabelBuilder,
   MessageFlags,
-  ModalBuilder,
   PermissionFlagsBits,
   RoleSelectMenuBuilder,
-  TextInputBuilder,
-  TextInputStyle,
 } from 'discord.js';
-import { EDIT, PUBLISH, ROLES } from './commands.js';
+import { CREATE, EDIT, MAX_LENGTH, PREPARE_EDIT, ROLES } from './commands.js';
 
-const MAX_LENGTH = 2000; // Discord's limit for a bot message
 const MAX_ROLES = 25; // Discord's limit for a select menu
+const CONFIRMATION_MS = 10_000; // how long an edit confirmation stays visible
 const NO_PINGS = { parse: [] }; // the bot must not be a way around mention permissions
 
 /** Error whose text is meant for the user. */
@@ -32,33 +29,6 @@ export function canEdit(member, roleIds) {
     member.permissions.has(PermissionFlagsBits.ManageGuild) ||
     roleIds.some((id) => member.roles.cache.has(id))
   );
-}
-
-function contentField(value) {
-  const input = new TextInputBuilder()
-    .setCustomId('content')
-    .setStyle(TextInputStyle.Paragraph)
-    .setMaxLength(MAX_LENGTH)
-    .setRequired(true);
-  if (value) input.setValue(value);
-  return new LabelBuilder()
-    .setLabel('Content')
-    .setDescription('Discord Markdown is supported.')
-    .setTextInputComponent(input);
-}
-
-function rolesField(selected = []) {
-  const menu = new RoleSelectMenuBuilder()
-    .setCustomId('roles')
-    .setPlaceholder('No roles')
-    .setMinValues(0)
-    .setMaxValues(MAX_ROLES)
-    .setRequired(false);
-  if (selected.length) menu.setDefaultRoles(selected);
-  return new LabelBuilder()
-    .setLabel('Editor roles')
-    .setDescription('Members with "Manage Server" can always edit.')
-    .setRoleSelectMenuComponent(menu);
 }
 
 function assertOwnMessage(message, client) {
@@ -82,15 +52,41 @@ async function fetchMessage(interaction, channelId, messageId) {
   return message;
 }
 
-function readContent(interaction) {
-  const content = interaction.fields.getTextInputValue('content');
-  if (!content.trim()) throw new UserError('The message cannot be empty.');
-  return content;
+function readText(interaction) {
+  const text = interaction.options.getString('text');
+  if (!text.trim()) throw new UserError('The message cannot be empty.');
+  return text;
 }
 
-const readRoles = (interaction) => [
-  ...(interaction.fields.getSelectedRoles('roles')?.keys() ?? []),
-];
+/** Discord has no multi-role option, so roles come as mentions in a string. */
+function readRoles(interaction) {
+  const input = interaction.options.getString('roles') ?? '';
+  const ids = [...new Set(Array.from(input.matchAll(/<@&(\d+)>/g), ([, id]) => id))];
+  const rest = input.replace(/<@&\d+>/g, '').replace(/[\s,]+/g, '');
+  // Anything unrecognized is refused: silently dropping a role would be hard to notice.
+  if (rest || ids.some((id) => !interaction.guild.roles.cache.has(id))) {
+    throw new UserError(
+      'I could not read `roles`: type @ and pick each role from the list, separated by spaces.',
+    );
+  }
+  if (ids.length > MAX_ROLES) throw new UserError(`You can choose at most ${MAX_ROLES} roles.`);
+  return ids;
+}
+
+// The fingerprint of the text being edited lets us detect a concurrent edit.
+const formatReference = (message) =>
+  `${message.channelId}-${message.id}-${fingerprint(message.content)}`;
+
+function readReference(interaction) {
+  const input = interaction.options.getString('message').trim();
+  const match = /^(\d+)-(\d+)-([0-9a-f]{16})$/.exec(input);
+  if (!match) {
+    throw new UserError(
+      `Invalid message reference: right-click the message > Apps > **${PREPARE_EDIT}** to get it.`,
+    );
+  }
+  return match.slice(1);
+}
 
 const formatRoles = (ids) =>
   ids.length ? ids.map((id) => `<@&${id}>`).join(', ') : 'none (only members with "Manage Server")';
@@ -100,110 +96,122 @@ const log = (interaction, action, messageId) =>
     `${new Date().toISOString()} ${action} message=${messageId} by=${interaction.user.tag} (${interaction.user.id})`,
   );
 
-// --- Opening forms ---------------------------------------------
+// --- Commands ---------------------------------------------------------------
 
-async function openPublish(interaction) {
+async function create(interaction, store) {
+  const text = readText(interaction);
+  const roles = readRoles(interaction);
   const channel = interaction.options.getChannel('channel') ?? interaction.channel;
   if (!channel?.isSendable()) throw new UserError("I can't send messages in this channel.");
 
   const needed = [
     PermissionFlagsBits.ViewChannel,
-    channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages,
+    channel.isThread()
+      ? PermissionFlagsBits.SendMessagesInThreads
+      : PermissionFlagsBits.SendMessages,
   ];
-
   if (!channel.permissionsFor(interaction.member)?.has(needed)) {
     throw new UserError("You don't have permission to send messages in this channel.");
   }
 
-  await interaction.showModal(
-    new ModalBuilder()
-      .setCustomId(`publish:${channel.id}`)
-      .setTitle('New message')
-      .addLabelComponents(contentField(), rolesField()),
+  const message = await channel.send({ content: text, allowedMentions: NO_PINGS });
+  log(interaction, 'create', message.id);
+  await store.setRoles(message.id, roles);
+  await interaction.editReply(
+    `Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`,
   );
 }
 
-async function openEdit(interaction, store) {
+/** Bots cannot fill in the user's input box, so we give them a command to copy. */
+async function prepareEdit(interaction, store) {
   const message = interaction.targetMessage;
   assertOwnMessage(message, interaction.client);
   assertCanEdit(interaction, store, message.id);
 
-  // The fingerprint of the displayed text lets us detect a concurrent edit on submit.
-  await interaction.showModal(
-    new ModalBuilder()
-      .setCustomId(`edit:${message.channelId}:${message.id}:${fingerprint(message.content)}`)
-      .setTitle('Edit message')
-      .addLabelComponents(contentField(message.content)),
-  );
+  const reference = formatReference(message);
+  const command = `/${EDIT} message:${reference} text:${message.content}`;
+  const content = `Copy this command, paste it in the message box, then change the text:\n\`\`\`\n${command}\n\`\`\``;
+  if (content.length <= MAX_LENGTH && !message.content.includes('```')) {
+    await interaction.editReply(content);
+    return;
+  }
+
+  // Too long for one message, or the text would close the code block early.
+  await interaction.editReply({
+    content: `This text can't be shown as a ready-made command. Type \`/${EDIT}\`, then fill in:\n- \`message\`: \`${reference}\`\n- \`text\`: the attached text, with your changes`,
+    files: [new AttachmentBuilder(Buffer.from(message.content), { name: 'current-text.txt' })],
+  });
 }
 
-async function openRoles(interaction, store) {
-  const message = interaction.targetMessage;
-  assertOwnMessage(message, interaction.client);
-
-  // Discord would reject the form if it contained a role deleted since.
-  const selected = store
-    .getRoles(message.id)
-    .filter((id) => interaction.guild.roles.cache.has(id));
-
-  await interaction.showModal(
-    new ModalBuilder()
-      .setCustomId(`roles:${message.channelId}:${message.id}`)
-      .setTitle('Who can edit this message?')
-      .addLabelComponents(rolesField(selected)),
-  );
-}
-
-// --- Submitting forms --------------------------------------------------
-
-async function submitPublish(interaction, store, [channelId]) {
-  const content = readContent(interaction);
-  const roles = readRoles(interaction);
-  const channel = await interaction.guild.channels.fetch(channelId);
-  const message = await channel.send({ content, allowedMentions: NO_PINGS });
-  log(interaction, 'publish', message.id);
-  await store.setRoles(message.id, roles);
-  await interaction.editReply(`Message published: ${message.url}\nEditor roles: ${formatRoles(roles)}`);
-}
-
-async function submitEdit(interaction, store, [channelId, messageId, before]) {
-  // Checked again here: the role may have been removed while the form was open.
+async function edit(interaction, store) {
+  const [channelId, messageId, before] = readReference(interaction);
   assertCanEdit(interaction, store, messageId);
-  const content = readContent(interaction);
+  const text = readText(interaction);
   const message = await fetchMessage(interaction, channelId, messageId);
   if (fingerprint(message.content) !== before) {
     throw new UserError(
-      'Someone changed this message while you were editing it. Reopen it to start from the latest version.',
+      `This message has changed since you got this command. Use **${PREPARE_EDIT}** again to start from the latest version.`,
     );
   }
-  await message.edit({ content, allowedMentions: NO_PINGS });
+  await message.edit({ content: text, allowedMentions: NO_PINGS });
   log(interaction, 'edit', messageId);
   await interaction.editReply(`Message edited: ${message.url}`);
+  // Deleting fails if the user already dismissed the confirmation, which is fine.
+  setTimeout(() => interaction.deleteReply().catch(() => {}), CONFIRMATION_MS).unref();
 }
 
-async function submitRoles(interaction, store, [channelId, messageId]) {
-  const roles = readRoles(interaction);
+async function chooseRoles(interaction, store) {
+  const message = interaction.targetMessage;
+  assertOwnMessage(message, interaction.client);
+
+  const menu = new RoleSelectMenuBuilder()
+    .setCustomId(`roles:${message.channelId}:${message.id}`)
+    .setPlaceholder('No roles')
+    .setMinValues(0)
+    .setMaxValues(MAX_ROLES);
+  // Discord would reject the menu if it contained a role deleted since.
+  const selected = store.getRoles(message.id).filter((id) => interaction.guild.roles.cache.has(id));
+  if (selected.length) menu.setDefaultRoles(selected);
+
+  await interaction.editReply({
+    content: 'Who can edit this message? Members with "Manage Server" always can.',
+    components: [new ActionRowBuilder().addComponents(menu)],
+  });
+}
+
+// --- Role menu --------------------------------------------------------------
+
+async function saveRoles(interaction, store, [channelId, messageId]) {
+  const roles = [...interaction.values];
   const message = await fetchMessage(interaction, channelId, messageId);
   await store.setRoles(messageId, roles);
   log(interaction, `roles=[${roles}]`, messageId);
-  await interaction.editReply(`Editor roles for ${message.url}: ${formatRoles(roles)}`);
+  await interaction.editReply({
+    content: `Editor roles for ${message.url}: ${formatRoles(roles)}`,
+    components: [],
+  });
 }
 
 // --- Dispatch ---------------------------------------------------------------
 
-const openers = { [PUBLISH]: openPublish, [EDIT]: openEdit, [ROLES]: openRoles };
-const submitters = { publish: submitPublish, edit: submitEdit, roles: submitRoles };
+const commandHandlers = {
+  [CREATE]: create,
+  [EDIT]: edit,
+  [PREPARE_EDIT]: prepareEdit,
+  [ROLES]: chooseRoles,
+};
 
 export async function handleInteraction(interaction, store) {
   if (!interaction.inCachedGuild()) return;
   try {
-    if (interaction.isModalSubmit()) {
+    if (interaction.isRoleSelectMenu()) {
       const [action, ...args] = interaction.customId.split(':');
-      if (!Object.hasOwn(submitters, action)) return;
+      if (action !== 'roles') return;
+      await interaction.deferUpdate();
+      await saveRoles(interaction, store, args);
+    } else if (interaction.isCommand() && Object.hasOwn(commandHandlers, interaction.commandName)) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      await submitters[action](interaction, store, args);
-    } else if (interaction.isCommand() && Object.hasOwn(openers, interaction.commandName)) {
-      await openers[interaction.commandName](interaction, store);
+      await commandHandlers[interaction.commandName](interaction, store);
     }
   } catch (error) {
     await reportError(interaction, error);
@@ -216,17 +224,16 @@ async function reportError(interaction, error) {
   const reply = { content: known ?? 'Something went wrong, check the bot logs.' };
 
   // The submitted text is returned as an attachment so nobody ever loses their work.
-  if (interaction.isModalSubmit() && interaction.fields.fields.has('content')) {
-    const text = interaction.fields.getTextInputValue('content');
-    if (text.trim()) {
-      reply.content += '\nYour text is attached.';
-      reply.files = [new AttachmentBuilder(Buffer.from(text), { name: 'my-text.txt' })];
-    }
+  const text = interaction.isChatInputCommand() ? interaction.options.getString('text') : null;
+  if (text?.trim()) {
+    reply.content += '\nYour text is attached.';
+    reply.files = [new AttachmentBuilder(Buffer.from(text), { name: 'my-text.txt' })];
   }
 
   try {
     if (interaction.deferred) await interaction.editReply(reply);
-    else if (!interaction.replied) await interaction.reply({ ...reply, flags: MessageFlags.Ephemeral });
+    else if (!interaction.replied)
+      await interaction.reply({ ...reply, flags: MessageFlags.Ephemeral });
   } catch (replyError) {
     console.error(replyError);
   }
