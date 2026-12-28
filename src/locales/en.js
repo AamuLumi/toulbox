@@ -191,6 +191,19 @@ export default {
     `${date}: [${name}](${url}) (${plural(count, 'interested member')} available)`,
   scheduleEmpty: 'No event could be scheduled this week.',
 
+  // Mentions
+  mentionAnswers: ['Yes', 'No', "I don't know", 'I have my doubts', "I'm not sure"],
+  mentionInsults: [
+    'I already answered you, you numbskull.',
+    'Are you deaf or just an idiot?',
+    'Leave me alone, you soggy waffle.',
+    'You have the brain of an oyster, and I apologize to oysters.',
+    'Get lost, you absolute muppet.',
+    'Even a toaster would have understood the first time, dimwit.',
+    'Buzz off, you walking typo.',
+    "If stupidity could fly, you'd be a squadron leader.",
+  ],
+
   // Settings
   noEventSetting: 'Nothing to change: fill in at least one of `role`, `channel` and `voice`.',
   botCannotCreateEvents: 'I need the "Create Events" permission on this server.',

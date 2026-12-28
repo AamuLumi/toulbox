@@ -198,6 +198,23 @@ export default {
     `${date} : [${name}](${url}) (${plural(count, 'membre')} à la fois ${count < 2 ? 'intéressé et disponible' : 'intéressés et disponibles'})`,
   scheduleEmpty: "Aucun événement n'a pu être programmé cette semaine.",
 
+  // Mentions
+  mentionAnswers: ['Oui', 'Non', 'Je ne sais pas', "J'ai des doutes", 'Je ne suis pas sûr-e'],
+  mentionInsults: [
+    "Je t'ai déjà répondu, tête de nœud.",
+    "T'es sourdingue ou juste débile ?",
+    'Lâche-moi la grappe, espèce de moule à gaufres.',
+    "T'as le QI d'une huître, et encore, je m'excuse auprès des huîtres.",
+    'Va te faire cuire un œuf, andouille.',
+    "Même un grille-pain aurait compris du premier coup, bougre d'âne.",
+    'Dégage, espèce de cornichon.',
+    'Si la connerie se mesurait, tu servirais de mètre étalon.',
+    'Je vais te retrouver.',
+    'Et si tu allais voir Glucksmann ?',
+    'Je ne t\'aime pas. Au revoir.',
+    '你這頭被閹割的驢 espèce d\'âne castré',
+  ],
+
   // Settings
   noEventSetting: 'Rien à changer : remplis au moins un champ parmi `role`, `channel` et `voice`.',
   botCannotCreateEvents: 'Il me faut la permission « Créer des évènements » sur ce serveur.',

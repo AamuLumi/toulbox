@@ -9,6 +9,7 @@ import {
 import { CREATE, EDIT, EVENT, MAX_LENGTH, POLL, ROLES, SETTING, WATCHLIST } from './commands.js';
 import { handleEvent } from './events.js';
 import { t } from './i18n.js';
+import { answerMention } from './mentions.js';
 import { handlePoll, submitPoll, submittedText, suggestPolls } from './poll-commands.js';
 import { openBallot, vote } from './polls.js';
 import { handleSetting } from './settings.js';
@@ -166,15 +167,23 @@ async function saveRoles(interaction, store, [channelId, messageId]) {
   });
 }
 
-// --- Edit by reply ----------------------------------------------------------
+// --- Messages ---------------------------------------------------------------
 
-/** Replaces a message with the text of a reply to it, if the author used "Edit message" first. */
-export async function handleMessage(reply, store) {
-  if (reply.type !== MessageType.Reply || !reply.member) return;
-  const key = editKey(reply.author, reply.reference.messageId);
-  const pending = pendingEdits.get(key);
-  if (!pending) return;
+/** A reply sent after "Edit message" is an edit. Any other message may mention the bot. */
+export async function handleMessage(message, store) {
+  if (message.type === MessageType.Reply && message.member) {
+    const key = editKey(message.author, message.reference.messageId);
+    const pending = pendingEdits.get(key);
+    if (pending) {
+      await editByReply(message, store, key, pending);
+      return;
+    }
+  }
+  await answerMention(message);
+}
 
+/** Replaces a message with the text of a reply to it. */
+async function editByReply(reply, store, key, pending) {
   try {
     await applyEdit(reply, store, pending);
     pendingEdits.delete(key);

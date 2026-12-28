@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It answers when mentioned, and insults those who insist. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -33,9 +33,10 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `src/index.js`: entry point; checks the environment, opens the stores, registers commands, resumes polls, starts the weekly schedule, wires events
 - `src/commands.js`: command names (`CREATE`, `EDIT`, `ROLES`, `WATCHLIST`, `POLL`, `EVENT`, `SETTING`) and `buildCommands`, their definitions in the current language
 - `src/i18n.js`: `t(key, params)`, the text in the bot's current language, and `setLanguage`
-- `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function
+- `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function, and random answers are arrays
 - `src/settings.js`: `/setting` subcommands
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
+- `src/mentions.js`: random answers and insults when the bot is mentioned
 - `src/polls.js`: poll engine used by `/poll`, `/watchlist` and the weekly events: public message, ballots, votes, end and results
 - `src/poll-commands.js`: `/poll` subcommands, their modal and suggestions
 - `src/watchlist.js`: `/watchlist` subcommands
@@ -53,6 +54,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `test/watchlist.test.js`: the same for the watchlist
 - `test/polls.test.js`: the same for `/poll`
 - `test/events.test.js`: `/event`, `/setting events`, the planner and the weekly schedule with a mocked clock
+- `test/mentions.test.js`: answers to mentions
 - `test/i18n.test.js`: catalogs, `/setting lang` and French output
 
 ## How it works
@@ -64,6 +66,8 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - **Editor roles** (message context menu): shows a role select menu whose `customId` is `roles:<channelId>:<messageId>`. Selecting saves immediately (`saveRoles`).
 
 Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. Discord only gives the bot the content of messages that mention it, so the reply's mention must be on.
+
+Any other message goes to `answerMention`: a member's first mention gets a random answer, the next ones an insult, until 10 minutes pass without a mention. This is kept in memory, per user.
 
 Message content lives only in Discord. `Store` holds only the editor roles.
 
@@ -80,7 +84,8 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 ## Invariants to preserve
 
 - Edit rights (`canEdit`: "Manage Server" or an editor role) are checked both in **Edit message** and when the reply arrives, since roles can change in between.
-- A reply without a pending edit is an ordinary reply: ignore it silently.
+- A reply without a pending edit is an ordinary reply: ignore it silently, unless the bot's mention is written in its text. The mention Discord adds to replies does not count.
+- Never answer mentions from bots, which could loop.
 - `/create`, **Editor roles** and `/setting` are restricted through Discord's default command permissions, which server admins can override. The bot does not check "Manage Server" again for them.
 - Before publishing, the member must be able to send messages in the target channel themselves.
 - `/create` publishes nothing if any part of `roles` is not recognized.

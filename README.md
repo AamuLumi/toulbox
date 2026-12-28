@@ -100,6 +100,12 @@ If the bot was offline, it starts a poll late, as long as its reminder is not du
 
 Members with "Manage Server" can end these polls early with `/poll close`.
 
+## Mentions
+
+Mention the bot in a message, for example to ask it a question, and it answers at random: "Yes", "No", "I don't know", "I have my doubts" or "I'm not sure". Mention it again within 10 minutes and it insults you instead, until you leave it alone for 10 minutes. This is counted separately for each member and forgotten when the bot restarts.
+
+Replying to one of the bot's messages does not count, unless you also write its mention in the text.
+
 ## Language
 
 The bot speaks English (by default) and French. Members with "Manage Server" can change its language for the whole server with `/setting lang language:FR` or `/setting lang language:EN`.
