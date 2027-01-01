@@ -9,7 +9,7 @@ const lastMentions = new Map(); // user ID to time, forgotten on restart
 const pick = (texts) => texts[randomInt(texts.length)];
 
 /** Replying to the bot also mentions it, so only a mention written in the text counts. */
-function isMentioned(message) {
+export function isMentioned(message) {
   const { id } = message.client.user;
   return (
     message.mentions.users.has(id) &&

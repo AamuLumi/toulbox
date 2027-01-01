@@ -10,6 +10,7 @@ import { EDIT, EVENT, MAX_LENGTH, MESSAGE, POLL, ROLES, SETTING, WATCHLIST } fro
 import { handleEvent } from './events.js';
 import { t } from './i18n.js';
 import { answerMention } from './mentions.js';
+import { mock } from './mocking.js';
 import { handlePoll, submitPoll, submittedText, suggestPolls } from './poll-commands.js';
 import { openBallot, vote } from './polls.js';
 import { react } from './reactions.js';
@@ -180,7 +181,7 @@ export async function handleMessage(message, store) {
       return;
     }
   }
-  await Promise.all([answerMention(message), react(message)]);
+  await Promise.all([answerMention(message), react(message), mock(message)]);
 }
 
 /** Replaces a message with the text of a reply to it. */

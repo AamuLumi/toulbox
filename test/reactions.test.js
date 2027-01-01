@@ -17,6 +17,7 @@ async function reactionsTo(content, { emojis = ['bonk', 'horny'], ...extra } = {
     mentions: { users: new Map() },
     content,
     react: async (emoji) => reactions.push(emoji.name ?? emoji),
+    reply: async () => {},
     ...extra,
   });
   return reactions;

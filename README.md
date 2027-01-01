@@ -106,6 +106,10 @@ Mention the bot in a message, for example to ask it a question, and it answers a
 
 Replying to one of the bot's messages does not count, unless you also write its mention in the text.
 
+## Mocking
+
+Once in 5000 messages, the bot replies to a member with their own message in the style of the mocking SpongeBob meme: "You can't do that" becomes "yOu CaN't Do ThAt". Links, mentions and custom emojis are kept as they are. Messages that mention the bot, have no text to change or exceed 2000 characters are never mocked.
+
 ## Reactions
 
 The bot reacts to members' messages:
@@ -124,7 +128,7 @@ This changes every message, button, command description and right-click command:
 ## Create the bot on Discord
 
 1. On <https://discord.com/developers/applications>, create an application.
-2. Under **Bot**, generate the token and enable **Message Content Intent**, needed for the [reactions](#reactions). Without it, the bot cannot start.
+2. Under **Bot**, generate the token and enable **Message Content Intent**, needed for the [reactions](#reactions) and the [mocking](#mocking). Without it, the bot cannot start.
 3. Invite the bot, replacing `APPLICATION_ID`:
 
    ```
