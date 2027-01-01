@@ -4,6 +4,7 @@ import { Collection, MessageType } from 'discord.js';
 import { handleMessage } from '../src/handlers.js';
 
 const FEUR = ['🇫', '🇪', '🇺', '🇷'];
+const ACAB = ['🇦', '🇨', '🅰️', '🇧'];
 
 async function reactionsTo(content, { emojis = ['bonk', 'horny'], ...extra } = {}) {
   const reactions = [];
@@ -57,6 +58,22 @@ test('sexual words are recognized as whole words, whatever the case and accents'
     'https://example.com/sex',
   ];
   for (const text of ordinary) assert.deepEqual(await reactionsTo(text), [], text);
+});
+
+test('a message about the police gets ACAB, in order', async () => {
+  for (const text of ['La POLICE arrive', 'une policière', 'les flics', 'cops!', 'two policemen']) {
+    assert.deepEqual(await reactionsTo(text), ACAB, text);
+  }
+  const ordinary = [
+    'une copie',
+    'la politesse',
+    'la COP 30',
+    "une police d'écriture",
+    'deux polices de caractères',
+    "ma police d'assurance",
+  ];
+  for (const text of ordinary) assert.deepEqual(await reactionsTo(text), [], text);
+  assert.deepEqual(await reactionsTo('la police ? quoi ?'), [...FEUR, ...ACAB]);
 });
 
 test('bots are ignored', async () => {

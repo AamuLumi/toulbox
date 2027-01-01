@@ -1,4 +1,6 @@
 const FEUR = ['🇫', '🇪', '🇺', '🇷'];
+// A message cannot get the same reaction twice, so the second A is another emoji.
+const ACAB = ['🇦', '🇨', '🅰️', '🇧'];
 const HORNY_CHANCE = 0.1; // the rest of the time, it is a bonk
 
 // Whole words, without accents. Members mix languages, so all are always checked.
@@ -63,7 +65,28 @@ const SEXUAL_WORDS = [
   'omegaverse',
   'peg',
 ];
-const SEXUAL = new RegExp(`\\b(${SEXUAL_WORDS.join('|')})\\b`);
+
+// Left out on purpose: ambiguous words ("poulet", "bac").
+const POLICE_WORDS = [
+  // French
+  "polices?(?! (d['’ ]?(ecriture|assurance)|de caracteres?))", // fonts and insurance policies
+  'polici(er|ere)s?',
+  'flics?',
+  'keufs?',
+  'condes?',
+  'gendarmes?',
+  'gendarmeries?',
+  'commissariats?',
+  'crs',
+  // English
+  'cops?(?! ?\\d)', // not the climate conferences, such as "COP 30"
+  'police(man|men|woman|women)',
+  'acab',
+];
+
+const wholeWords = (words) => new RegExp(`\\b(${words.join('|')})\\b`);
+const SEXUAL = wholeWords(SEXUAL_WORDS);
+const POLICE = wholeWords(POLICE_WORDS);
 
 /** Links and custom emojis are dropped: their names are not what the member says. */
 export const normalize = (text) =>
@@ -86,6 +109,7 @@ export async function react(message) {
 
   const emojis = [];
   if (/quoi\s*\?/.test(text)) emojis.push(...FEUR);
+  if (POLICE.test(text)) emojis.push(...ACAB);
   if (SEXUAL.test(text)) {
     const emoji = findEmoji(message.guild, Math.random() < HORNY_CHANCE ? 'horny' : 'bonk');
     if (emoji) emojis.push(emoji);

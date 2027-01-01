@@ -121,6 +121,7 @@ The bot reacts to members' messages:
 
 - "quoi ?", with or without the space and even inside "pourquoi ?", gets 🇫 🇪 🇺 🇷.
 - A message containing a sexual word, in French or English, gets the server's `:bonk:` emoji 9 times out of 10, and `:horny:` otherwise. The words are listed in `src/reactions.js`.
+- A message about the police ("police", "policier", "flics", "cops"...) gets 🇦 🇨 🅰️ 🇧. The second A is a different emoji because Discord does not allow the same reaction twice. The words are in `src/reactions.js` too.
 
 The server must have custom emojis named exactly `bonk` and `horny`. If one is missing, its reaction is skipped and logged.
 

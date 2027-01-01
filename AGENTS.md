@@ -38,7 +38,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
 - `src/mentions.js`: answers when the bot is mentioned or its answers replied to: question detection, moods and their weights
 - `src/mocking.js`: rare reply repeating a message in alternating case (SpongeBob meme)
-- `src/reactions.js`: joke reactions to messages ("quoi ?", sexual words)
+- `src/reactions.js`: joke reactions to messages ("quoi ?", sexual words, police)
 - `src/polls.js`: poll engine used by `/poll`, `/watchlist` and the weekly events: public message, ballots, votes, end and results
 - `src/poll-commands.js`: `/poll` subcommands, their modal and suggestions
 - `src/watchlist.js`: `/watchlist` subcommands
