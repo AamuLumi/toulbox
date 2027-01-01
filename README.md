@@ -102,13 +102,18 @@ Members with "Manage Server" can end these polls early with `/poll close`.
 
 ## Mentions
 
-Mention the bot in a message, for example to ask it a question, and it answers at random: "Yes", "No", "I don't know", "I have my doubts" or "I'm not sure". Mention it again within 10 minutes and it insults you instead, until you leave it alone for 10 minutes. This is counted separately for each member and forgotten when the bot restarts.
+Mention the bot in a message to talk to it:
 
-Replying to one of the bot's messages does not count, unless you also write its mention in the text.
+- Ask it a question, and it answers at random: "Yes", "No", "I have my doubts", "Only on odd days"... A question contains a question mark, or is phrased like one ("est-ce que...", "peux-tu...", "why...", "are you...").
+- Tell it anything else, and you get an insult (60%), a compliment (30%), a declaration of love (8%) or the news that you have been reported on internet-signalement.gouv.fr (2%). That last one is a joke: nothing is sent.
+
+Reply to one of these answers to continue the conversation, with no need to mention the bot again. The weight of its previous mood then doubles each time: after one insult, the chances of another are 120 out of 160 (75%), then 240 out of 280 (86%). A new mention starts over, and conversations are forgotten when the bot restarts.
+
+Replying to any other message of the bot does not count, unless you also write its mention in the text.
 
 ## Mocking
 
-Once in 5000 messages, the bot replies to a member with their own message in the style of the mocking SpongeBob meme: "You can't do that" becomes "yOu CaN't Do ThAt". Links, mentions and custom emojis are kept as they are. Messages that mention the bot, have no text to change or exceed 2000 characters are never mocked.
+Once in 5000 messages, the bot replies to a member with their own message in the style of the mocking SpongeBob meme: "You can't do that" becomes "yOu CaN't Do ThAt". Links, mentions and custom emojis are kept as they are. Messages addressed to the bot, and those that have no text to change or exceed 2000 characters are never mocked.
 
 ## Reactions
 

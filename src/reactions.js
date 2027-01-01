@@ -66,7 +66,7 @@ const SEXUAL_WORDS = [
 const SEXUAL = new RegExp(`\\b(${SEXUAL_WORDS.join('|')})\\b`);
 
 /** Links and custom emojis are dropped: their names are not what the member says. */
-const normalize = (text) =>
+export const normalize = (text) =>
   text
     .replace(/https?:\/\/\S+|<a?:\w+:\d+>/g, ' ')
     .normalize('NFD')

@@ -1,6 +1,6 @@
 # Project guide for LLMs
 
-Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It answers when mentioned, and insults those who insist. It adds joke reactions to messages, and rarely repeats one mockingly. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
+Toulbox is a Discord bot that publishes messages under its own name and lets chosen roles edit them. It also runs polls, manages a community watchlist and schedules weekly events. It answers questions when mentioned, and insults, compliments or loves those who tell it anything else. It adds joke reactions to messages, and rarely repeats one mockingly. It speaks English or French. It serves a single guild. User-facing documentation is in `README.md`.
 
 ## Stack
 
@@ -36,7 +36,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 - `src/locales/en.js`, `src/locales/fr.js`: all user-facing texts; a text with parameters is a function, and random answers are arrays
 - `src/settings.js`: `/setting` subcommands
 - `src/handlers.js`: interaction dispatch, errors, and the message features: commands, role menu, edits by reply
-- `src/mentions.js`: random answers and insults when the bot is mentioned
+- `src/mentions.js`: answers when the bot is mentioned or its answers replied to: question detection, moods and their weights
 - `src/mocking.js`: rare reply repeating a message in alternating case (SpongeBob meme)
 - `src/reactions.js`: joke reactions to messages ("quoi ?", sexual words)
 - `src/polls.js`: poll engine used by `/poll`, `/watchlist` and the weekly events: public message, ballots, votes, end and results
@@ -71,7 +71,7 @@ Environment variables (template in `.env.example`), loaded from `.env` by `npm s
 
 Editing goes through `handleMessage`: when a user with a pending edit replies to that message, the reply replaces its text and is then deleted (this needs "Manage Messages"). A successful edit consumes the pending edit; a failed one keeps it, unless it expired. The reply's mention must be on, to show that it is meant for the bot.
 
-Any other message goes to `react`, which adds joke reactions, to `mock`, which has 1 chance in 5000 to repeat the message in alternating case (unless it mentions the bot), and to `answerMention`: a member's first mention gets a random answer, the next ones an insult, until 10 minutes pass without a mention. This is kept in memory, per user.
+Any other message goes to `react`, which adds joke reactions, to `mock`, which has 1 chance in 5000 to repeat the message in alternating case (unless it is addressed to the bot), and to `answerMention`. A question gets a random answer; anything else gets a mood picked by weight (`MOODS`). Replying to one of these answers continues the conversation: the weight of each mood shown is doubled for the next reply. Weights are kept in memory, per answer of the bot (`conversations`).
 
 Message content lives only in Discord. `Store` holds only the editor roles.
 
@@ -88,7 +88,7 @@ A poll is a public message listing the items and the voters, with a **Vote** but
 ## Invariants to preserve
 
 - Edit rights (`canEdit`: "Manage Server" or an editor role) are checked both in **Edit message** and when the reply arrives, since roles can change in between.
-- A reply without a pending edit is an ordinary reply: ignore it silently, unless the bot's mention is written in its text. The mention Discord adds to replies does not count.
+- A reply without a pending edit is an ordinary reply: ignore it silently, unless the bot's mention is written in its text or it replies to an answer to a mention. The mention Discord adds to replies does not count.
 - Never answer mentions from bots, which could loop.
 - `/message`, **Editor roles** and `/setting` are restricted through Discord's default command permissions, which server admins can override. The bot does not check "Manage Server" again for them.
 - Before publishing, the member must be able to send messages in the target channel themselves.

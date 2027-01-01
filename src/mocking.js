@@ -1,4 +1,4 @@
-import { isMentioned } from './mentions.js';
+import { isAddressed } from './mentions.js';
 import { NO_PINGS } from './shared.js';
 
 const MOCKING_CHANCE = 1 / 5000;
@@ -20,8 +20,8 @@ export function spongeBob(text) {
 
 /** Rarely, repeats a member's message mockingly. */
 export async function mock(message) {
-  // A mention of the bot already gets an answer.
-  if (message.author.bot || message.system || !message.member || isMentioned(message)) return;
+  // A message to the bot already gets an answer.
+  if (message.author.bot || message.system || !message.member || isAddressed(message)) return;
   if (Math.random() >= MOCKING_CHANCE) return;
 
   const content = spongeBob(message.content);
